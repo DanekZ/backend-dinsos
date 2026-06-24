@@ -14,12 +14,14 @@ class ImportRow extends Model
         'row_no',
         'raw_json',
         'errors',
+        'is_valid',
     ];
 
     protected $casts = [
         'raw_json' => 'array',
         'errors' => 'array',
         'row_no' => 'integer',
+        'is_valid' => 'boolean',
     ];
 
     public function batch(): BelongsTo

@@ -16,9 +16,8 @@ class AuditLogger
         $user = auth()->user();
 
         return AuditLog::create([
-            'actor_sub' => $user?->getAuthIdentifier() !== null
-                ? (string) $user->getAuthIdentifier()
-                : null,
+            'actor_sub' => $user?->sso_sub
+                ?? ($user !== null ? (string) $user->getAuthIdentifier() : null),
             'actor_nik' => $user->nik_hash ?? null,
             'action' => $action,
             'entity' => $entity,

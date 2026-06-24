@@ -59,7 +59,7 @@ class AggregationService
 
         $result = [];
         for ($desil = 1; $desil <= 10; $desil++) {
-            $result[$desil] = (int) ($counts[$desil] ?? 0);
+            $result[(int) $desil] = (int) ($counts[$desil] ?? 0);
         }
 
         return $result;

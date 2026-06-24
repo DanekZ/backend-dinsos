@@ -110,6 +110,8 @@ it('difabelPerJenis counts disabilities per type value', function () {
     // fisik: iA1 + iB1 => 2. netra: iA3 => 1.
     expect($result['fisik'])->toBe(2);
     expect($result['netra'])->toBe(1);
+    // Exact key set: no stray disability type should appear.
+    expect(array_keys($result))->toEqualCanonicalizing(['fisik', 'netra']);
 });
 
 it('totalDana sums only disalurkan nominal', function () {
@@ -118,8 +120,29 @@ it('totalDana sums only disalurkan nominal', function () {
     expect(app(AggregationService::class)->totalDana())->toBe(1150000);
 });
 
-it('results contain no PII fields', function () {
+it('aggregation results expose no individual PII from seeded data', function () {
     seedAggregationDataset();
+
+    // Seed an individual with known synthetic plaintext PII who is a penerima.
+    $knownNik  = '3500000000000001';
+    $knownNama = 'Penanda Rahasia';
+
+    $kec    = Kecamatan::factory()->create(['nama' => 'Kec PII Test']);
+    $kel    = Kelurahan::factory()->create(['kecamatan_id' => $kec->id, 'nama' => 'Kel PII Test']);
+    $hh     = Household::factory()->create(['kelurahan_id' => $kel->id, 'desil' => 5]);
+    $indPii = Individual::factory()->create([
+        'household_id' => $hh->id,
+        'nik'          => $knownNik,
+        'nama'         => $knownNama,
+        'is_difabel'   => false,
+    ]);
+    $program = BansosProgram::factory()->create();
+    BansosDisbursement::factory()->create([
+        'program_id'    => $program->id,
+        'individual_id' => $indPii->id,
+        'nominal'       => 100000,
+        'status'        => DisbursementStatus::Disalurkan,
+    ]);
 
     $service = app(AggregationService::class);
     $blob = json_encode([
@@ -130,7 +153,7 @@ it('results contain no PII fields', function () {
         $service->totalDana(),
     ]);
 
-    foreach (['nik', 'no_kk', 'alamat'] as $forbidden) {
-        expect($blob)->not->toContain($forbidden);
-    }
+    // Aggregates must never surface individual NIK or nama.
+    expect($blob)->not->toContain($knownNik);
+    expect($blob)->not->toContain($knownNama);
 });

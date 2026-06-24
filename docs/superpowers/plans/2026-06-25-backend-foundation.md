@@ -125,15 +125,16 @@ Notes for a non-Laravel engineer:
 - [ ] **Step 7: Install Pest as a dev dependency.**
   Pest requires removing PHPUnit's default config control; the installer handles it. Run from the repo root, targeting the app folder:
   ```bash
-  composer require pestphp/pest --dev --with-all-dependencies --working-dir=backend
+  composer require pestphp/pest pestphp/pest-plugin-laravel --dev --with-all-dependencies --working-dir=backend
   ```
-  Expected: composer resolves and installs `pestphp/pest` (and `pestphp/pest-plugin`), ending with `Generating optimized autoload files`.
+  Expected: composer resolves and installs `pestphp/pest` (^4), `pestphp/pest-plugin-laravel` (provides the `Pest\Laravel\get()` etc. helpers used throughout this plan), ending with `Generating optimized autoload files`.
 
 - [ ] **Step 8: Scaffold the Pest test harness.**
+  Pest 4 uses `--init` (there is no `artisan pest:install` command). From inside `backend/`:
   ```bash
-  php backend/artisan pest:install
+  vendor/bin/pest --init
   ```
-  When prompted to overwrite `tests/Pest.php` / `tests/TestCase.php`, answer `yes`. Expected: it writes `backend/tests/Pest.php` and converts the example tests.
+  Answer `no` to the "star on GitHub" prompt. Expected: it creates `backend/tests/Pest.php` (and leaves the existing `phpunit.xml` / `tests/TestCase.php`).
 
   Then point the test suite at the dedicated **`dinsos_test`** database (so `RefreshDatabase` in Tasks 2–14 never wipes dev data). Open `backend/phpunit.xml` and inside `<php>` ensure these two env lines exist (uncomment/replace the default sqlite ones):
   ```xml

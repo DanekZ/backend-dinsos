@@ -11,7 +11,8 @@
 ## Global Constraints
 
 - **Path convention:** Task 1 creates the Laravel app in **`backend/`** (this repo is a monorepo — `web/` and `mobile/` come in later plans). **All file paths in Tasks 2–14 are relative to `backend/`**, and all `composer`/`artisan`/`pest` commands run from inside `backend/` (e.g. `cd backend && vendor/bin/pest`).
-- Laravel 13.x on PHP 8.5 (min 8.4); PostgreSQL 18 (connection `pgsql`).
+- Laravel 13.x on PHP 8.4+ (this machine: PHP 8.4.14; prod targets PHP 8.5). Production DB = PostgreSQL 18; **local dev/test = already-installed Homebrew PostgreSQL 16 (no Docker)**. Connection `pgsql`, role `leavend`, no password. Encryption is app-level (Laravel `encrypted` cast), so PG16↔18 makes no difference (`jsonb`, `smallint`, `bigint` all work on PG16).
+- **Local DB ready:** `dinsos` (dev) and `dinsos_test` (test) already created; PG16 service running via `brew services`. Tests run against `dinsos_test` (set in `phpunit.xml`, Task 1 Step 8).
 - All tests in **Pest**; use `RefreshDatabase` for DB-touching tests; **synthetic test data only** — never real DTKS.
 - PII (`nik`, `no_kk`, `alamat`) encrypted at rest via Laravel `encrypted` cast.
 - `nik_hash` = lowercase hex `HMAC-SHA256(nik, config('dinsos.pii_pepper'))`, set automatically on `Individual` save; used for all lookup/dedup. Set `config(['dinsos.pii_pepper' => 'test-pepper'])` in tests.
@@ -71,12 +72,21 @@ Notes for a non-Laravel engineer:
   DINSOS_PII_PEPPER=
   ```
 
-- [ ] **Step 4: Mirror the same values into the live `.env`.**
-  Open `backend/.env` (created by Step 1) and apply the identical `DB_*` block from Step 3. Then append a real (synthetic, dev-only) pepper so encryption/hashing has a value locally:
+- [ ] **Step 4: Mirror DB config into the live `.env` for THIS machine.**
+  This machine runs the already-installed **Homebrew PostgreSQL 16** (no Docker). Its superuser role is your macOS user `leavend` with no password, and the `dinsos` / `dinsos_test` databases already exist. Set the live `backend/.env` `DB_*` block to:
+  ```dotenv
+  DB_CONNECTION=pgsql
+  DB_HOST=127.0.0.1
+  DB_PORT=5432
+  DB_DATABASE=dinsos
+  DB_USERNAME=leavend
+  DB_PASSWORD=
+  ```
+  Then append a real (synthetic, dev-only) pepper so encryption/hashing has a value locally:
   ```dotenv
   DINSOS_PII_PEPPER=dev_local_pepper_change_me
   ```
-  (Production supplies a real secret; this dev value only needs to be non-empty.)
+  (Production supplies a real secret + PostgreSQL 18; this dev value only needs to be non-empty.)
 
 - [ ] **Step 5: Create `backend/config/dinsos.php`.**
   Create the file with this exact content:
@@ -123,7 +133,14 @@ Notes for a non-Laravel engineer:
   ```bash
   php backend/artisan pest:install
   ```
-  When prompted to overwrite `tests/Pest.php` / `tests/TestCase.php`, answer `yes`. Expected: it writes `backend/tests/Pest.php` and converts the example tests. Confirm Pest runs:
+  When prompted to overwrite `tests/Pest.php` / `tests/TestCase.php`, answer `yes`. Expected: it writes `backend/tests/Pest.php` and converts the example tests.
+
+  Then point the test suite at the dedicated **`dinsos_test`** database (so `RefreshDatabase` in Tasks 2–14 never wipes dev data). Open `backend/phpunit.xml` and inside `<php>` ensure these two env lines exist (uncomment/replace the default sqlite ones):
+  ```xml
+  <env name="DB_CONNECTION" value="pgsql"/>
+  <env name="DB_DATABASE" value="dinsos_test"/>
+  ```
+  Confirm Pest runs:
   ```bash
   backend/vendor/bin/pest
   ```
@@ -160,12 +177,12 @@ Notes for a non-Laravel engineer:
   ```
   Expected: all tests green, e.g. `Tests:    3 passed`.
 
-- [ ] **Step 12: Add a `.gitignore` guard and initialize git (if not already a repo).**
-  Laravel ships a `backend/.gitignore` that already excludes `/vendor`, `.env`, and `.phpunit.cache`. From the repo root, initialize the repository if needed:
+- [ ] **Step 12: Confirm `.gitignore` guards.**
+  This repo is **already a git repository** (the spec and plan are committed) — do NOT run `git init`. Laravel ships a `backend/.gitignore` that already excludes `/vendor`, `.env`, and `.phpunit.cache`. Verify they will not be staged:
   ```bash
-  git init
+  git status --short backend/ | grep -E "vendor/|\.env$" || echo "OK: vendor/.env ignored"
   ```
-  Expected: `Initialized empty Git repository ...` (or nothing/`Reinitialized` if it already exists).
+  Expected: `OK: vendor/.env ignored`.
 
 - [ ] **Step 13: Commit the scaffold.**
   ```bash

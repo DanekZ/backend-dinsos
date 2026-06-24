@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Pii\NikHasher;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ class Household extends Model
 
     protected $fillable = [
         'no_kk',
+        'no_kk_hash',
         'kelurahan_id',
         'alamat',
         'desil',
@@ -24,6 +26,15 @@ class Household extends Model
         'alamat' => 'encrypted',
         'desil' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Household $household): void {
+            if ($household->no_kk !== null) {
+                $household->no_kk_hash = NikHasher::hash($household->no_kk);
+            }
+        });
+    }
 
     public function kelurahan(): BelongsTo
     {

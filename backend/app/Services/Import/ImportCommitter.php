@@ -72,8 +72,9 @@ class ImportCommitter
         $nikHash = NikHasher::hash((string) $data['nik']);
 
         $household = Household::firstOrNew([
-            'no_kk' => $data['no_kk'],
+            'no_kk_hash' => NikHasher::hash((string) $data['no_kk']),
         ]);
+        $household->no_kk = (string) $data['no_kk'];
         $household->kelurahan_id = $data['kelurahan_id'];
         $household->alamat = $data['alamat'];
         $household->source_import_id = $batch->id;

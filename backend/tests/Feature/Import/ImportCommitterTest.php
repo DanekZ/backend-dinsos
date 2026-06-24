@@ -156,6 +156,130 @@ it('dedups by nik_hash: re-committing the same nik updates instead of duplicatin
     expect($updated->nama)->toBe('Budi Santoso Updated');
 });
 
+it('dedups by no_kk_hash: two individuals sharing the same no_kk produce exactly one household', function () {
+    Storage::fake('local');
+    $kelurahan = makeKelurahan();
+
+    $batch = ImportBatch::create([
+        'jenis' => ImportJenis::Bansos,
+        'status' => ImportStatus::Preview,
+        'file' => 'imports/test-dedup.xlsx',
+        'total_rows' => 2,
+        'ok_rows' => 2,
+        'error_rows' => 0,
+    ]);
+
+    // Two different individuals (different NIK) but the same KK
+    ImportRow::create([
+        'import_id' => $batch->id,
+        'row_no' => 1,
+        'raw_json' => [
+            'nik' => '6474010101900010',
+            'no_kk' => '6474019999000010',
+            'nama' => 'Kepala Keluarga',
+            'alamat' => 'Jl. Anggrek No. 10',
+            'kelurahan_id' => $kelurahan->id,
+            'program' => 'PKH',
+            'jumlah' => 600000,
+            'periode' => '2024-01',
+        ],
+        'errors' => [],
+        'is_valid' => true,
+    ]);
+
+    ImportRow::create([
+        'import_id' => $batch->id,
+        'row_no' => 2,
+        'raw_json' => [
+            'nik' => '6474010101900011',
+            'no_kk' => '6474019999000010', // same no_kk as row 1
+            'nama' => 'Anggota Keluarga',
+            'alamat' => 'Jl. Anggrek No. 10',
+            'kelurahan_id' => $kelurahan->id,
+            'program' => 'PKH',
+            'jumlah' => 600000,
+            'periode' => '2024-01',
+        ],
+        'errors' => [],
+        'is_valid' => true,
+    ]);
+
+    app(ImportCommitter::class)->commit($batch);
+
+    // Two distinct individuals were created
+    expect(Individual::count())->toBe(2);
+
+    // But only ONE household exists for that KK (dedup worked)
+    expect(Household::count())->toBe(1);
+});
+
+it('dedups by no_kk_hash: re-committing the same no_kk across two batches produces exactly one household', function () {
+    Storage::fake('local');
+    $kelurahan = makeKelurahan();
+
+    // First batch
+    $batch1 = ImportBatch::create([
+        'jenis' => ImportJenis::Bansos,
+        'status' => ImportStatus::Preview,
+        'file' => 'imports/test-dedup-b1.xlsx',
+        'total_rows' => 1,
+        'ok_rows' => 1,
+        'error_rows' => 0,
+    ]);
+    ImportRow::create([
+        'import_id' => $batch1->id,
+        'row_no' => 1,
+        'raw_json' => [
+            'nik' => '6474010101900020',
+            'no_kk' => '6474019999000020',
+            'nama' => 'Orang Pertama',
+            'alamat' => 'Jl. Melur No. 20',
+            'kelurahan_id' => $kelurahan->id,
+            'program' => 'PKH',
+            'jumlah' => 600000,
+            'periode' => '2024-01',
+        ],
+        'errors' => [],
+        'is_valid' => true,
+    ]);
+
+    app(ImportCommitter::class)->commit($batch1);
+    expect(Household::count())->toBe(1);
+
+    // Second batch — same no_kk, different NIK (new family member)
+    $batch2 = ImportBatch::create([
+        'jenis' => ImportJenis::Bansos,
+        'status' => ImportStatus::Preview,
+        'file' => 'imports/test-dedup-b2.xlsx',
+        'total_rows' => 1,
+        'ok_rows' => 1,
+        'error_rows' => 0,
+    ]);
+    ImportRow::create([
+        'import_id' => $batch2->id,
+        'row_no' => 1,
+        'raw_json' => [
+            'nik' => '6474010101900021',
+            'no_kk' => '6474019999000020', // same KK
+            'nama' => 'Orang Kedua',
+            'alamat' => 'Jl. Melur No. 20',
+            'kelurahan_id' => $kelurahan->id,
+            'program' => 'PKH',
+            'jumlah' => 600000,
+            'periode' => '2024-01',
+        ],
+        'errors' => [],
+        'is_valid' => true,
+    ]);
+
+    app(ImportCommitter::class)->commit($batch2);
+
+    // Still only ONE household despite two batches with the same no_kk
+    expect(Household::count())->toBe(1);
+    // But both individuals exist
+    expect(Individual::count())->toBe(2);
+});
+
 it('CommitImportJob runs the committer and commits the batch', function () {
     Storage::fake('local');
     $kelurahan = makeKelurahan();

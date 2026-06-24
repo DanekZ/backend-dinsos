@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\DisbursementStatus;
+use App\Models\BansosDisbursement;
+use App\Models\Disability;
+use App\Models\Household;
+use App\Models\Individual;
+use Illuminate\Support\Facades\DB;
+
+class AggregationService
+{
+    public function summary(): array
+    {
+        $totalPenerima = (int) BansosDisbursement::query()
+            ->where('status', DisbursementStatus::Disalurkan->value)
+            ->distinct('individual_id')
+            ->count('individual_id');
+
+        $jumlahDifabel = (int) Individual::query()
+            ->where('is_difabel', true)
+            ->count();
+
+        return [
+            'total_penerima' => $totalPenerima,
+            'total_dana' => $this->totalDana(),
+            'jumlah_difabel' => $jumlahDifabel,
+        ];
+    }
+
+    public function penerimaPerKelurahan(): array
+    {
+        $rows = DB::table('bansos_disbursements')
+            ->join('individuals', 'individuals.id', '=', 'bansos_disbursements.individual_id')
+            ->join('households', 'households.id', '=', 'individuals.household_id')
+            ->join('kelurahan', 'kelurahan.id', '=', 'households.kelurahan_id')
+            ->where('bansos_disbursements.status', DisbursementStatus::Disalurkan->value)
+            ->groupBy('kelurahan.nama')
+            ->selectRaw('kelurahan.nama as nama, COUNT(DISTINCT individuals.id) as jumlah')
+            ->orderBy('kelurahan.nama')
+            ->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $result[$row->nama] = (int) $row->jumlah;
+        }
+
+        return $result;
+    }
+
+    public function distribusiDesil(): array
+    {
+        $counts = Household::query()
+            ->whereBetween('desil', [1, 10])
+            ->groupBy('desil')
+            ->selectRaw('desil, COUNT(*) as jumlah')
+            ->pluck('jumlah', 'desil');
+
+        $result = [];
+        for ($desil = 1; $desil <= 10; $desil++) {
+            $result[$desil] = (int) ($counts[$desil] ?? 0);
+        }
+
+        return $result;
+    }
+
+    public function difabelPerJenis(): array
+    {
+        $rows = Disability::query()
+            ->groupBy('jenis')
+            ->selectRaw('jenis, COUNT(*) as jumlah')
+            ->get();
+
+        $result = [];
+        foreach ($rows as $row) {
+            $jenis = $row->jenis instanceof \App\Enums\DisabilityType
+                ? $row->jenis->value
+                : (string) $row->jenis;
+            $result[$jenis] = (int) $row->jumlah;
+        }
+
+        return $result;
+    }
+
+    public function totalDana(): int
+    {
+        return (int) BansosDisbursement::query()
+            ->where('status', DisbursementStatus::Disalurkan->value)
+            ->sum('nominal');
+    }
+}

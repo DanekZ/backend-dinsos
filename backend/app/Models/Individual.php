@@ -33,7 +33,9 @@ class Individual extends Model
     protected static function booted(): void
     {
         static::saving(function (Individual $individual): void {
-            $individual->nik_hash = NikHasher::hash($individual->nik);
+            if ($individual->nik !== null) {
+                $individual->nik_hash = NikHasher::hash($individual->nik);
+            }
         });
     }
 

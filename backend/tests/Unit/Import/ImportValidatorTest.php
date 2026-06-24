@@ -4,7 +4,7 @@ use App\Enums\ImportJenis;
 use App\Services\Import\ImportValidator;
 
 it('menolak NIK yang bukan 16 digit', function () {
-    $errors = ImportValidator::validateRow(ImportJenis::Bansos, [
+    $errors = (new ImportValidator())->validateRow(ImportJenis::Bansos, [
         'nik' => '123456789012345', // 15 digit
         'nama' => 'Budi Santoso',
         'tgl_lahir' => '1990-01-01',
@@ -16,7 +16,7 @@ it('menolak NIK yang bukan 16 digit', function () {
 });
 
 it('menolak desil di luar rentang 1 sampai 10', function () {
-    $errors = ImportValidator::validateRow(ImportJenis::Bansos, [
+    $errors = (new ImportValidator())->validateRow(ImportJenis::Bansos, [
         'nik' => '1234567890123456',
         'nama' => 'Budi Santoso',
         'tgl_lahir' => '1990-01-01',
@@ -28,7 +28,7 @@ it('menolak desil di luar rentang 1 sampai 10', function () {
 });
 
 it('menerima baris bansos yang valid', function () {
-    $errors = ImportValidator::validateRow(ImportJenis::Bansos, [
+    $errors = (new ImportValidator())->validateRow(ImportJenis::Bansos, [
         'nik' => '1234567890123456',
         'nama' => 'Budi Santoso',
         'tgl_lahir' => '1990-01-01',

@@ -9,17 +9,17 @@ use Carbon\Carbon;
 class ImportValidator
 {
     /** @var list<string>|null */
-    private static ?array $kelurahanCache = null;
+    private ?array $kelurahanCache = null;
 
     /**
      * @param array<string, mixed> $row
      * @return list<string> List of Bahasa Indonesia error messages; empty array means the row is valid.
      */
-    public static function validateRow(ImportJenis $jenis, array $row): array
+    public function validateRow(ImportJenis $jenis, array $row): array
     {
         $errors = [];
 
-        foreach (self::requiredFields($jenis) as $field) {
+        foreach ($this->requiredFields($jenis) as $field) {
             if (! isset($row[$field]) || trim((string) $row[$field]) === '') {
                 $errors[] = "Kolom wajib '{$field}' tidak boleh kosong.";
             }
@@ -49,7 +49,7 @@ class ImportValidator
         }
 
         $kelurahan = isset($row['kelurahan']) ? trim((string) $row['kelurahan']) : '';
-        if ($kelurahan !== '' && ! self::kelurahanExists($kelurahan)) {
+        if ($kelurahan !== '' && ! $this->kelurahanExists($kelurahan)) {
             $errors[] = "Kelurahan '{$kelurahan}' tidak ditemukan.";
         }
 
@@ -57,17 +57,9 @@ class ImportValidator
     }
 
     /**
-     * Reset the cached kelurahan list. Call between test cases that alter the DB.
-     */
-    public static function resetCache(): void
-    {
-        self::$kelurahanCache = null;
-    }
-
-    /**
      * @return list<string>
      */
-    private static function requiredFields(ImportJenis $jenis): array
+    private function requiredFields(ImportJenis $jenis): array
     {
         return match ($jenis) {
             ImportJenis::Bansos  => ['nik', 'nama'],
@@ -76,9 +68,9 @@ class ImportValidator
         };
     }
 
-    private static function kelurahanExists(string $nama): bool
+    private function kelurahanExists(string $nama): bool
     {
-        if (self::$kelurahanCache === null) {
+        if ($this->kelurahanCache === null) {
             try {
                 $all = Kelurahan::query()->pluck('nama')->all();
 
@@ -87,7 +79,7 @@ class ImportValidator
                     return true;
                 }
 
-                self::$kelurahanCache = array_map(
+                $this->kelurahanCache = array_map(
                     fn (string $n) => mb_strtolower(trim($n)),
                     $all
                 );
@@ -97,6 +89,6 @@ class ImportValidator
             }
         }
 
-        return in_array(mb_strtolower($nama), self::$kelurahanCache, true);
+        return in_array(mb_strtolower($nama), $this->kelurahanCache, true);
     }
 }

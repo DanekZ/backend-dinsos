@@ -8,14 +8,9 @@ use App\Models\ImportRow;
 use App\Models\Kecamatan;
 use App\Models\Kelurahan;
 use App\Services\Import\ExcelImportAdapter;
-use App\Services\Import\ImportValidator;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 
 uses(RefreshDatabase::class);
-
-beforeEach(function () {
-    ImportValidator::resetCache();
-});
 
 it('menyusun (stage) CSV 3 baris menjadi import_rows dengan hitungan benar', function () {
     $kecamatan = Kecamatan::create(['nama' => 'Bontang Utara']);

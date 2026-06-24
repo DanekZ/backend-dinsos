@@ -16,15 +16,16 @@ class StageImport
         $total = 0;
         $ok = 0;
         $error = 0;
+        $validator = new ImportValidator();
 
-        DB::transaction(function () use ($batch, $adapter, &$total, &$ok, &$error) {
+        DB::transaction(function () use ($batch, $adapter, $validator, &$total, &$ok, &$error) {
             $rowNumber = 0;
 
             foreach ($adapter->rows() as $row) {
                 $rowNumber++;
                 $total++;
 
-                $errors = ImportValidator::validateRow($adapter->jenis(), $row);
+                $errors = $validator->validateRow($adapter->jenis(), $row);
                 $isValid = $errors === [];
 
                 if ($isValid) {

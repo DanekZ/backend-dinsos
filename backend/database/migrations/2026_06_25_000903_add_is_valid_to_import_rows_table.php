@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -14,6 +15,8 @@ return new class extends Migration
         Schema::table('import_rows', function (Blueprint $table) {
             $table->boolean('is_valid')->default(true)->after('errors');
         });
+
+        DB::statement("UPDATE import_rows SET is_valid = (errors IS NULL OR errors::text = '[]' OR errors::text = 'null')");
     }
 
     /**

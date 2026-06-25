@@ -23,6 +23,11 @@ beforeEach(function () {
 
     $this->privatePem = $privatePem;
 
+    // Left-pad x/y to 32 bytes: openssl may return fewer bytes when the
+    // leading byte is 0x00, producing an invalid short JWK coordinate.
+    $b64u  = fn (string $bin): string => rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+    $pad32 = fn (string $bin): string => str_pad($bin, 32, "\x0", STR_PAD_LEFT);
+
     $this->jwks = [
         'keys' => [[
             'kty' => 'EC',
@@ -30,8 +35,8 @@ beforeEach(function () {
             'use' => 'sig',
             'alg' => 'ES256',
             'kid' => 'sso-main-key',
-            'x'   => rtrim(strtr(base64_encode($details['ec']['x']), '+/', '-_'), '='),
-            'y'   => rtrim(strtr(base64_encode($details['ec']['y']), '+/', '-_'), '='),
+            'x'   => $b64u($pad32($details['ec']['x'])),
+            'y'   => $b64u($pad32($details['ec']['y'])),
         ]],
     ];
 

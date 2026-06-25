@@ -35,10 +35,15 @@ class SsoTestKeys
         $details = openssl_pkey_get_details($res);
         $this->publicPem = $details['key'];
 
+        // Left-pad x/y to 32 bytes: openssl_pkey_get_details may return a
+        // shorter binary string when the leading byte(s) are 0x00, which would
+        // produce a short (< 43-char) base64url coordinate in the JWK.  A short
+        // coordinate decodes to a wrong/invalid EC point and causes intermittent
+        // ES256 verify failures (~1/256 per key generation).
         $this->coords = [
             'crv' => 'P-256',
-            'x' => $this->base64url($details['ec']['x']),
-            'y' => $this->base64url($details['ec']['y']),
+            'x' => $this->base64url(str_pad($details['ec']['x'], 32, "\x0", STR_PAD_LEFT)),
+            'y' => $this->base64url(str_pad($details['ec']['y'], 32, "\x0", STR_PAD_LEFT)),
         ];
     }
 

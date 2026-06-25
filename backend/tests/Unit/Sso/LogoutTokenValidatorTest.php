@@ -24,6 +24,13 @@ beforeEach(function () {
     $this->privatePem = $privatePem;
     $this->kid = 'sso-main-key';
 
+    // Left-pad x/y to 32 bytes before base64url-encoding: openssl may return
+    // fewer than 32 bytes when the leading byte(s) are 0x00, producing a short
+    // coordinate that decodes to a wrong EC point → intermittent verify failure.
+    $b64u = fn (string $bin): string =>
+        rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+    $pad32 = fn (string $bin): string => str_pad($bin, 32, "\x0", STR_PAD_LEFT);
+
     // Build a JWKS (EC, P-256) from the public key components.
     $this->jwks = [
         'keys' => [[
@@ -32,8 +39,8 @@ beforeEach(function () {
             'use' => 'sig',
             'alg' => 'ES256',
             'kid' => $this->kid,
-            'x'   => rtrim(strtr(base64_encode($details['ec']['x']), '+/', '-_'), '='),
-            'y'   => rtrim(strtr(base64_encode($details['ec']['y']), '+/', '-_'), '='),
+            'x'   => $b64u($pad32($details['ec']['x'])),
+            'y'   => $b64u($pad32($details['ec']['y'])),
         ]],
     ];
 

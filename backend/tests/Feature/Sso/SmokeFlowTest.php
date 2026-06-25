@@ -29,6 +29,9 @@ function ssoTestKeypair(string $kid = 'sso-main-key'): array
 
     $b64u = fn (string $bin): string =>
         rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+    // Left-pad x/y to 32 bytes: openssl may return fewer bytes when the
+    // leading byte is 0x00, producing an invalid short JWK coordinate.
+    $pad32 = fn (string $bin): string => str_pad($bin, 32, "\x0", STR_PAD_LEFT);
 
     $jwk = [
         'kty' => 'EC',
@@ -36,8 +39,8 @@ function ssoTestKeypair(string $kid = 'sso-main-key'): array
         'use' => 'sig',
         'alg' => 'ES256',
         'kid' => $kid,
-        'x' => $b64u($details['ec']['x']),
-        'y' => $b64u($details['ec']['y']),
+        'x' => $b64u($pad32($details['ec']['x'])),
+        'y' => $b64u($pad32($details['ec']['y'])),
     ];
 
     return ['private' => $privatePem, 'jwk' => $jwk];

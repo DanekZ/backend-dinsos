@@ -73,4 +73,34 @@ describe('router guards', () => {
     await router.isReady()
     expect(router.currentRoute.value.path).toBe('/dashboard')
   })
+
+  it('fetchMe success restores user and navigation continues to protected route', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-synthetic'
+    auth.user = null
+    auth.fetchMe = vi.fn().mockImplementation(async () => {
+      auth.user = { id: 9, nama: 'Admin Uji', email: 'admin@example.test', role: 'admin' }
+    })
+    auth.logout = vi.fn().mockResolvedValue(undefined)
+    const router = makeRouter()
+    await router.push('/dashboard')
+    await router.isReady()
+    expect(auth.fetchMe).toHaveBeenCalledOnce()
+    expect(auth.logout).not.toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/dashboard')
+  })
+
+  it('fetchMe failure calls logout and redirects to /login', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-synthetic'
+    auth.user = null
+    auth.fetchMe = vi.fn().mockRejectedValue(new Error('401 Unauthorized'))
+    auth.logout = vi.fn().mockResolvedValue(undefined)
+    const router = makeRouter()
+    await router.push('/dashboard')
+    await router.isReady()
+    expect(auth.fetchMe).toHaveBeenCalled()
+    expect(auth.logout).toHaveBeenCalled()
+    expect(router.currentRoute.value.path).toBe('/login')
+  })
 })

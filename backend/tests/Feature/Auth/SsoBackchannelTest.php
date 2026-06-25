@@ -118,3 +118,17 @@ it('does not require authentication (public endpoint)', function () {
         'logout_token' => ($this->logoutToken)(['sub' => 'no-such-sub']),
     ])->assertOk();
 });
+
+it('rejects a logout_token with a stale iat (replay-guard) with 400', function () {
+    $staleToken = ($this->logoutToken)(['iat' => time() - 301]);
+
+    $this->postJson('/api/auth/sso/backchannel', ['logout_token' => $staleToken])
+        ->assertStatus(400);
+});
+
+it('rejects a logout_token with an expired exp claim with 400', function () {
+    $expiredToken = ($this->logoutToken)(['exp' => time() - 1]);
+
+    $this->postJson('/api/auth/sso/backchannel', ['logout_token' => $expiredToken])
+        ->assertStatus(400);
+});

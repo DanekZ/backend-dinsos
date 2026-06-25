@@ -37,7 +37,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $token = $user->createToken('staff-api')->plainTextToken;
+        $token = $user->createToken('staff-api', ['staff'])->plainTextToken;
 
         return response()->json([
             'token' => $token,

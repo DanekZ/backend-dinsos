@@ -137,3 +137,47 @@ it('rejects a logout_token that contains a nonce (forbidden by spec)', function 
 
     $this->validator->validate($token);
 })->throws(InvalidLogoutTokenException::class);
+
+// --- Replay-guard: exp / iat age checks ---
+
+it('rejects a logout_token whose exp is in the past', function () {
+    $token = ($this->sign)([
+        'iss'    => 'https://api-sso.timeh.my.id',
+        'aud'    => 'dinsos-client',
+        'iat'    => time(),
+        'exp'    => time() - 1,   // already expired
+        'jti'    => 'x',
+        'sub'    => 's',
+        'events' => ['http://schemas.openid.net/event/backchannel-logout' => (object) []],
+    ]);
+
+    $this->validator->validate($token);
+})->throws(InvalidLogoutTokenException::class);
+
+it('rejects a logout_token whose iat is older than the 300-second replay window', function () {
+    $token = ($this->sign)([
+        'iss'    => 'https://api-sso.timeh.my.id',
+        'aud'    => 'dinsos-client',
+        'iat'    => time() - 301,  // just outside the window
+        'jti'    => 'x',
+        'sub'    => 's',
+        'events' => ['http://schemas.openid.net/event/backchannel-logout' => (object) []],
+    ]);
+
+    $this->validator->validate($token);
+})->throws(InvalidLogoutTokenException::class);
+
+it('accepts a fresh logout_token (iat within window, no exp) and returns claims', function () {
+    $token = ($this->sign)([
+        'iss'    => 'https://api-sso.timeh.my.id',
+        'aud'    => 'dinsos-client',
+        'iat'    => time() - 60,   // 60 s ago — still within 300 s window
+        'jti'    => 'fresh-jti',
+        'sub'    => 'sso-sub-fresh',
+        'events' => ['http://schemas.openid.net/event/backchannel-logout' => (object) []],
+    ]);
+
+    $claims = $this->validator->validate($token);
+
+    expect($claims['sub'])->toBe('sso-sub-fresh');
+});

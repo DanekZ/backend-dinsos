@@ -98,3 +98,13 @@ it('rejects a staff token without the penerima ability', function () {
 it('rejects an unauthenticated request', function () {
     $this->postJson('/api/auth/pin/set', ['pin' => '135790'])->assertStatus(401);
 });
+
+it('rejects a real staff Bearer token on POST /api/auth/pin/set with 403', function () {
+    $staff = User::factory()->create(['role' => UserRole::operator, 'aktif' => true, 'password' => \Illuminate\Support\Facades\Hash::make('password')]);
+    // Mint a token exactly as break-glass login does (ability:staff only).
+    $token = $staff->createToken('staff-api', ['staff'])->plainTextToken;
+
+    $this->withHeader('Authorization', "Bearer {$token}")
+        ->postJson('/api/auth/pin/set', ['pin' => '135790'])
+        ->assertStatus(403);
+});

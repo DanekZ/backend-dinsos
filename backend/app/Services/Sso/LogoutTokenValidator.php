@@ -52,9 +52,17 @@ class LogoutTokenValidator
             throw InvalidLogoutTokenException::reason('audience tidak cocok');
         }
 
-        // iat present
+        // iat present and not stale (replay-guard: must be within 300 s of now).
         if (! isset($claims['iat'])) {
             throw InvalidLogoutTokenException::reason('iat tidak ada');
+        }
+        if ((int) $claims['iat'] < (time() - 300)) {
+            throw InvalidLogoutTokenException::reason('iat kedaluwarsa (token terlalu lama)');
+        }
+
+        // exp: if present, must not be in the past.
+        if (isset($claims['exp']) && (int) $claims['exp'] < time()) {
+            throw InvalidLogoutTokenException::reason('token sudah kedaluwarsa (exp)');
         }
 
         // Logout tokens MUST NOT contain a nonce (OIDC back-channel logout spec).

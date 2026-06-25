@@ -38,7 +38,7 @@ Route::prefix('auth')->group(function () {
 
     // NIK + PIN fallback auth.
     Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');
-    Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima']);
+    Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima', 'role:penerima']);
 
     // Penerima: one-time NIK+nama+tgl_lahir binding to bansos record.
     Route::post('/recipient/bind', [RecipientLinkController::class, 'bind'])

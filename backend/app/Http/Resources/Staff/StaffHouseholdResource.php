@@ -16,14 +16,15 @@ class StaffHouseholdResource extends JsonResource
             'id' => $this->id,
             'no_kk' => $this->no_kk,
             'alamat' => $this->alamat,
+            'kelurahan_id' => $this->kelurahan_id,
+            'desil' => $this->desil,
+            'source_import_id' => $this->source_import_id,
             'kelurahan' => $this->whenLoaded('kelurahan', fn () => [
                 'id' => $this->kelurahan->id,
                 'nama' => $this->kelurahan->nama,
             ]),
-            'desil' => $this->desil,
-            'source_import_id' => $this->source_import_id,
-            'created_at' => $this->created_at,
-            'updated_at' => $this->updated_at,
+            'created_at' => $this->created_at?->toIso8601String(),
+            'updated_at' => $this->updated_at?->toIso8601String(),
         ];
     }
 }

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Public\PublicController;
+use App\Http\Controllers\Staff\HouseholdController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
 
@@ -31,4 +32,14 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
     // Admin-only route: user management tier.
     Route::post('/_probe/admin', fn () => response()->json(['ok' => true, 'scope' => 'admin']))
         ->middleware('role:admin');
+
+    // Households CRUD — read: any authenticated role; write: admin + operator.
+    Route::get('households', [HouseholdController::class, 'index'])->name('staff.households.index');
+    Route::get('households/{household}', [HouseholdController::class, 'show'])->name('staff.households.show');
+
+    Route::middleware('role:admin,operator')->group(function () {
+        Route::post('households', [HouseholdController::class, 'store'])->name('staff.households.store');
+        Route::put('households/{household}', [HouseholdController::class, 'update'])->name('staff.households.update');
+        Route::delete('households/{household}', [HouseholdController::class, 'destroy'])->name('staff.households.destroy');
+    });
 });

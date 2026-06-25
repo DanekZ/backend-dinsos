@@ -78,6 +78,19 @@ export const routes: RouteRecordRaw[] = [
         path: 'programs',
         name: 'programs',
         component: () => import('@/views/programs/ProgramsListView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator', 'viewer'] },
+      },
+      {
+        path: 'programs/baru',
+        name: 'program-baru',
+        component: () => import('@/views/programs/ProgramFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
+      },
+      {
+        path: 'programs/:id/edit',
+        name: 'program-edit',
+        component: () => import('@/views/programs/ProgramFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
       },
       {
         path: 'disbursements',

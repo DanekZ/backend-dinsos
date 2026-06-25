@@ -39,11 +39,11 @@ export const statusLabel: Record<string, string> = {
 }
 
 export const jenisBansosLabel: Record<string, string> = {
-  pkh: 'PKH',
-  bpnt: 'BPNT',
-  blt: 'BLT',
-  pbi_jk: 'PBI JK',
-  aspdb: 'ASPDB',
+  pkh: 'Program Keluarga Harapan (PKH)',
+  bpnt: 'Bantuan Pangan Non-Tunai (BPNT)',
+  blt: 'Bantuan Langsung Tunai (BLT)',
+  pbi_jk: 'Penerima Bantuan Iuran JK (PBI-JK)',
+  aspdb: 'Asistensi Sosial Penyandang Disabilitas (ASPDB)',
   daerah: 'Bantuan Daerah',
 }
 

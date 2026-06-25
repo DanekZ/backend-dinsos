@@ -29,7 +29,7 @@ describe('format helpers', () => {
     expect(roleLabel('operator')).toBe('Operator')
     expect(roleLabel('viewer')).toBe('Pemantau')
     expect(statusLabel.disalurkan).toBe('Disalurkan')
-    expect(jenisBansosLabel.pkh).toBe('PKH')
+    expect(jenisBansosLabel.pkh).toBe('Program Keluarga Harapan (PKH)')
     expect(disabilityJenisLabel('netra')).toBe('Netra (Penglihatan)')
     expect(sumberDanaLabel.apbn).toBe('APBN')
     expect(jenisKelaminLabel.L).toBe('Laki-laki')

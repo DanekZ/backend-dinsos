@@ -42,4 +42,14 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
         Route::put('households/{household}', [HouseholdController::class, 'update'])->name('staff.households.update');
         Route::delete('households/{household}', [HouseholdController::class, 'destroy'])->name('staff.households.destroy');
     });
+
+    // Individuals CRUD — read: any authenticated role; write: admin + operator.
+    Route::get('individuals', [\App\Http\Controllers\Staff\IndividualController::class, 'index']);
+    Route::get('individuals/{individual}', [\App\Http\Controllers\Staff\IndividualController::class, 'show']);
+
+    Route::middleware('role:admin,operator')->group(function () {
+        Route::post('individuals', [\App\Http\Controllers\Staff\IndividualController::class, 'store']);
+        Route::put('individuals/{individual}', [\App\Http\Controllers\Staff\IndividualController::class, 'update']);
+        Route::delete('individuals/{individual}', [\App\Http\Controllers\Staff\IndividualController::class, 'destroy']);
+    });
 });

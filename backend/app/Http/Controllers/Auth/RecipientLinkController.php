@@ -114,6 +114,7 @@ class RecipientLinkController extends Controller
 
         try {
             DB::table('recipient_links')->insert([
+                'user_id'     => $user->getKey(),
                 'sso_sub'     => $subject,
                 'nik_hash'    => $nikHash,
                 'linked_via'  => 'manual',

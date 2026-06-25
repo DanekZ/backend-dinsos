@@ -48,7 +48,9 @@ function makeIndividualForBind(array $overrides = []): Individual
 }
 
 beforeEach(function () {
-    RateLimiter::clear('recipient-bind:127.0.0.1');
+    // Each test creates a fresh user via RefreshDatabase, so the throttle key
+    // `recipient-bind:{userId}:{ip}` is naturally isolated per test run.
+    // No explicit cache flush needed; RateLimiter state is per-user-per-ip.
 });
 
 it('binds a matching penerima to their bansos record', function () {
@@ -65,6 +67,7 @@ it('binds a matching penerima to their bansos record', function () {
         ->assertJsonPath('message', 'Akun berhasil ditautkan dengan data bansos Anda.');
 
     $this->assertDatabaseHas('recipient_links', [
+        'user_id' => $user->getKey(),
         'sso_sub' => 'sso-sub-budi',
         'nik_hash' => NikHasher::hash('6471010101900001'),
         'linked_via' => 'manual',
@@ -106,6 +109,9 @@ it('rejects a tgl_lahir mismatch with the same generic message', function () {
 
     $response->assertStatus(422)
         ->assertJsonPath('message', 'Data yang Anda masukkan tidak cocok dengan data bansos. Periksa kembali NIK, nama, dan tanggal lahir Anda.');
+
+    // No field-level leak: errors must not reveal which field mismatched.
+    expect($response->json('errors'))->toBeNull();
 });
 
 it('rejects an unknown NIK with the same generic message (no enumeration)', function () {
@@ -120,6 +126,9 @@ it('rejects an unknown NIK with the same generic message (no enumeration)', func
 
     $response->assertStatus(422)
         ->assertJsonPath('message', 'Data yang Anda masukkan tidak cocok dengan data bansos. Periksa kembali NIK, nama, dan tanggal lahir Anda.');
+
+    // No field-level leak: errors must not reveal which field mismatched.
+    expect($response->json('errors'))->toBeNull();
 });
 
 it('rejects when this user is already linked', function () {

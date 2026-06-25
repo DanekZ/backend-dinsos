@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Services\Sso;
 
+use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
+use RuntimeException;
 
 class SsoClient
 {
@@ -51,6 +53,37 @@ class SsoClient
 
         return rtrim((string) config('sso.endpoints.authorize'), '?')
             .'?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986);
+    }
+
+    /**
+     * Exchange an authorization code for tokens at the SSO token endpoint.
+     *
+     * Uses client_secret_post auth (client_id + client_secret in the body),
+     * which the deployed SSO supports. Returns the decoded token response
+     * (including id_token, access_token, token_type, expires_in).
+     *
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException on a non-2xx response from the token endpoint.
+     */
+    public function exchangeCode(string $code, string $codeVerifier): array
+    {
+        $response = Http::asForm()->post(config('sso.endpoints.token'), [
+            'grant_type' => 'authorization_code',
+            'code' => $code,
+            'redirect_uri' => config('sso.redirect_uri'),
+            'client_id' => config('sso.client_id'),
+            'client_secret' => config('sso.client_secret'),
+            'code_verifier' => $codeVerifier,
+        ]);
+
+        if (! $response->successful()) {
+            throw new RuntimeException(
+                'SSO token exchange failed with status '.$response->status()
+            );
+        }
+
+        return $response->json();
     }
 
     private function base64UrlEncode(string $bytes): string

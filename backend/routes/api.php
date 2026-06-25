@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\PinController;
 use App\Http\Controllers\Auth\SsoController;
 use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\AuditController;
@@ -26,6 +27,10 @@ Route::prefix('auth')->group(function () {
     // SSO Authorization Code + PKCE flow — no auth required (starts the login).
     Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect')->middleware('throttle:30,1');
     Route::get('/sso/callback', [SsoController::class, 'callback'])->name('auth.sso.callback')->middleware('throttle:30,1');
+
+    // NIK + PIN fallback auth.
+    Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');
+    Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima']);
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {

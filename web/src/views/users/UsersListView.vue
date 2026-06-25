@@ -9,6 +9,7 @@ import AppLayout from '@/layouts/AppLayout.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import AppButton from '@/components/ui/AppButton.vue'
+import RoleGate from '@/components/ui/RoleGate.vue'
 
 interface UserRow {
   id: number
@@ -89,9 +90,11 @@ onMounted(() => load())
         <h1 class="text-xl font-semibold text-slate-800">Manajemen Pengguna</h1>
         <p class="text-sm text-slate-500">Kelola akun staf Dinas Sosial dan peran aksesnya.</p>
       </div>
-      <AppButton variant="primary" type="button" @click="goCreate">
-        Tambah Pengguna
-      </AppButton>
+      <RoleGate :roles="['admin']">
+        <AppButton variant="primary" type="button" @click="goCreate">
+          Tambah Pengguna
+        </AppButton>
+      </RoleGate>
     </div>
 
     <div class="bg-white border border-slate-200 rounded-lg shadow-sm">

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createTestingPinia } from '@pinia/testing'
+import { createPinia, setActivePinia } from 'pinia'
 import { useAuthStore } from '@/stores/auth'
+import type { Role } from '@/stores/auth'
 
 const fetchList = vi.fn()
 const remove = vi.fn()
@@ -110,5 +112,33 @@ describe('UsersListView', () => {
     await wrapper.get('[data-test="delete-2"]').trigger('click')
     await flushPromises()
     expect(error).toHaveBeenCalledWith('Tidak dapat menghapus akun sendiri.')
+  })
+})
+
+describe('UsersListView - RoleGate gating tombol Tambah Pengguna', () => {
+  function mountWithRole(role: Role) {
+    setActivePinia(createPinia())
+    const auth = useAuthStore()
+    auth.$patch({ user: { id: 1, nama: 'Pengguna Uji', email: 'uji@dinsos.test', role }, token: 't' })
+    return mount(UsersListView, {
+      global: {
+        stubs: {
+          AppLayout: { template: '<div><slot /></div>' },
+          Pagination: { template: '<div class="pagination-stub" />' },
+        },
+      },
+    })
+  }
+
+  it('menampilkan tombol Tambah Pengguna untuk admin', async () => {
+    const wrapper = mountWithRole('admin')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Tambah Pengguna')
+  })
+
+  it('menyembunyikan tombol Tambah Pengguna untuk operator', async () => {
+    const wrapper = mountWithRole('operator')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Tambah Pengguna')
   })
 })

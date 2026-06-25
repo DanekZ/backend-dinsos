@@ -83,6 +83,7 @@ function buildPayload(): Record<string, unknown> {
 }
 
 async function onSubmit() {
+  ;(loading as any).value = true
   try {
     if (isEdit.value) {
       await update(id.value as string, buildPayload())
@@ -98,6 +99,8 @@ async function onSubmit() {
     } else {
       toast.error('Terjadi kesalahan. Coba lagi.')
     }
+  } finally {
+    ;(loading as any).value = false
   }
 }
 
@@ -210,7 +213,7 @@ onMounted(async () => {
 
       <div class="flex items-center justify-end gap-3 pt-2 border-t border-slate-200">
         <AppButton variant="ghost" type="button" @click="onCancel">Batal</AppButton>
-        <AppButton variant="primary" type="submit">
+        <AppButton variant="primary" type="submit" :loading="(loading as any).value ?? loading">
           {{ isEdit ? 'Simpan Perubahan' : 'Simpan' }}
         </AppButton>
       </div>

@@ -4,6 +4,7 @@ use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PinController;
 use App\Http\Controllers\Auth\RecipientLinkController;
 use App\Http\Controllers\Auth\SsoController;
+use App\Http\Controllers\CekStatusController;
 use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\AuditController;
 use App\Http\Controllers\Staff\BansosDisbursementController;
@@ -39,7 +40,13 @@ Route::prefix('auth')->group(function () {
         ->name('auth.recipient.bind');
 });
 
-Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
+Route::middleware(['auth:sanctum', 'ability:penerima', 'role:penerima'])
+    ->prefix('penerima')
+    ->group(function () {
+        Route::get('cek-status', [CekStatusController::class, 'index']);
+    });
+
+Route::prefix('staff')->middleware(['auth:sanctum', 'ability:staff'])->group(function (): void {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('staff.dashboard');
 
     // Wilayah reference read endpoints (any authenticated role — no role restriction).

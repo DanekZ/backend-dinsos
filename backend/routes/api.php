@@ -5,6 +5,7 @@ use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\BansosDisbursementController;
 use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
+use App\Http\Controllers\Staff\ImportController;
 use App\Http\Controllers\Staff\UserController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
@@ -83,5 +84,15 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
         Route::post('disbursements', [BansosDisbursementController::class, 'store']);
         Route::put('disbursements/{disbursement}', [BansosDisbursementController::class, 'update']);
         Route::delete('disbursements/{disbursement}', [BansosDisbursementController::class, 'destroy']);
+    });
+
+    // Imports — read: any authenticated role; write: admin + operator.
+    Route::get('imports', [ImportController::class, 'index']);
+    Route::get('imports/{batch}', [ImportController::class, 'show']);
+
+    Route::middleware('role:admin,operator')->group(function () {
+        Route::post('imports', [ImportController::class, 'store']);
+        Route::post('imports/{batch}/stage', [ImportController::class, 'stage']);
+        Route::post('imports/{batch}/commit', [ImportController::class, 'commit']);
     });
 });

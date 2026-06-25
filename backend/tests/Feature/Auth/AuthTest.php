@@ -94,6 +94,30 @@ it('rejects /api/auth/me without a token', function () {
     getJson('/api/auth/me')->assertStatus(401);
 });
 
+it('rejects /api/auth/me with a valid token when the user is later deactivated', function () {
+    $user = User::factory()->create([
+        'email' => 'deactivated@dinsos.test',
+        'password' => Hash::make('rahasia123'),
+        'aktif' => true,
+    ]);
+
+    $token = $user->createToken('test')->plainTextToken;
+
+    // Token is valid while the user is active
+    getJson('/api/auth/me', ['Authorization' => "Bearer {$token}"])
+        ->assertOk();
+
+    // Deactivate the user after the token was issued
+    $user->update(['aktif' => false]);
+
+    // Reset cached guard state so the next request re-authenticates from scratch
+    app('auth')->forgetGuards();
+
+    // The same token must now be rejected
+    getJson('/api/auth/me', ['Authorization' => "Bearer {$token}"])
+        ->assertStatus(401);
+});
+
 it('revokes the current token on logout', function () {
     $user = User::factory()->create([
         'email' => 'logout@dinsos.test',

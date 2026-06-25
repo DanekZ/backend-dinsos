@@ -15,13 +15,13 @@ use function Pest\Laravel\putJson;
 
 uses(RefreshDatabase::class);
 
-function makeHouseholdKelurahan(): Kelurahan
+function makeHouseholdKelurahan(?string $kelurahanNama = null): Kelurahan
 {
-    $kecamatan = \App\Models\Kecamatan::create(['nama' => 'Bontang Utara']);
+    $kecamatan = \App\Models\Kecamatan::firstOrCreate(['nama' => 'Bontang Utara']);
 
     return Kelurahan::create([
         'kecamatan_id' => $kecamatan->id,
-        'nama' => 'Bontang Baru',
+        'nama' => $kelurahanNama ?? 'Bontang Baru ' . uniqid(),
     ]);
 }
 
@@ -176,4 +176,115 @@ it('lets an admin delete a household and writes an audit row', function () {
 
 it('rejects unauthenticated access', function () {
     getJson('/api/staff/households')->assertUnauthorized();
+});
+
+it('lets an admin create a household (201)', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $kelurahan = makeHouseholdKelurahan();
+
+    actingAs($admin, 'sanctum')
+        ->postJson('/api/staff/households', [
+            'no_kk'        => '6471000000000099',
+            'alamat'       => 'Jl. Admin No. 1',
+            'kelurahan_id' => $kelurahan->id,
+            'desil'        => 1,
+        ])
+        ->assertCreated()
+        ->assertJsonPath('data.desil', 1);
+});
+
+it('caps per_page at 100 to prevent full-table dumps', function () {
+    $viewer = User::factory()->create(['role' => UserRole::viewer]);
+    $kelurahan = makeHouseholdKelurahan();
+
+    // Seed 5 rows — if per_page cap is enforced the response just has those 5
+    for ($i = 1; $i <= 5; $i++) {
+        Household::create([
+            'no_kk'        => '647400000000' . str_pad($i, 4, '0', STR_PAD_LEFT),
+            'alamat'       => "Jl. Test $i",
+            'kelurahan_id' => $kelurahan->id,
+            'desil'        => 1,
+        ]);
+    }
+
+    // Request per_page=99999 — must be silently capped, not throw / return >100
+    $response = actingAs($viewer, 'sanctum')
+        ->getJson('/api/staff/households?per_page=99999')
+        ->assertOk();
+
+    expect($response->json('meta.per_page'))->toBeLessThanOrEqual(100);
+});
+
+it('audit after_json on create has no plaintext no_kk or alamat', function () {
+    $operator  = User::factory()->create(['role' => UserRole::operator]);
+    $kelurahan = makeHouseholdKelurahan();
+
+    $knownNoKk = '6471000000000001';
+
+    $response = actingAs($operator, 'sanctum')
+        ->postJson('/api/staff/households', [
+            'no_kk'        => $knownNoKk,
+            'alamat'       => 'Jl. Rahasia No. 1',
+            'kelurahan_id' => $kelurahan->id,
+            'desil'        => 2,
+        ])
+        ->assertCreated();
+
+    $id = $response->json('data.id');
+
+    $audit = AuditLog::where('action', 'household.create')
+        ->where('entity_id', $id)
+        ->firstOrFail();
+
+    $afterJson = json_encode($audit->after_json);
+
+    // Non-vacuous: known plaintext must NOT appear
+    expect($afterJson)->not->toContain($knownNoKk);
+    expect($afterJson)->not->toContain('Jl. Rahasia No. 1');
+
+    // Non-PII identifiers MUST be present
+    $household = Household::findOrFail($id);
+    expect($afterJson)->toContain((string) $household->no_kk_hash);
+    expect($afterJson)->toContain((string) $kelurahan->id);
+});
+
+it('audit before_json on update has no plaintext no_kk or alamat', function () {
+    $operator  = User::factory()->create(['role' => UserRole::operator]);
+    $kelurahan = makeHouseholdKelurahan();
+
+    $knownNoKk = '6471000000000002';
+
+    $household = Household::create([
+        'no_kk'        => $knownNoKk,
+        'alamat'       => 'Jl. Rahasia Update',
+        'kelurahan_id' => $kelurahan->id,
+        'desil'        => 3,
+    ]);
+
+    actingAs($operator, 'sanctum')
+        ->putJson('/api/staff/households/' . $household->id, [
+            'no_kk'        => $knownNoKk,
+            'alamat'       => 'Jl. Rahasia Update',
+            'kelurahan_id' => $kelurahan->id,
+            'desil'        => 5,
+        ])
+        ->assertOk();
+
+    $audit = AuditLog::where('action', 'household.update')
+        ->where('entity_id', $household->id)
+        ->firstOrFail();
+
+    $beforeJson = json_encode($audit->before_json);
+    $afterJson  = json_encode($audit->after_json);
+
+    // Plaintext no_kk must NOT appear in either snapshot
+    expect($beforeJson)->not->toContain($knownNoKk);
+    expect($afterJson)->not->toContain($knownNoKk);
+    expect($beforeJson)->not->toContain('Jl. Rahasia Update');
+    expect($afterJson)->not->toContain('Jl. Rahasia Update');
+
+    // no_kk_hash and kelurahan_id MUST appear
+    $household->refresh();
+    expect($beforeJson)->toContain((string) $household->no_kk_hash);
+    expect($afterJson)->toContain((string) $household->no_kk_hash);
 });

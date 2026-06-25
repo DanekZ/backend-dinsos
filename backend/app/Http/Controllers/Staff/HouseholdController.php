@@ -26,9 +26,9 @@ class HouseholdController extends Controller
             $query->where('desil', (int) $request->query('desil'));
         }
 
-        $households = $query->orderByDesc('id')->paginate(
-            perPage: (int) $request->integer('per_page', 15)
-        );
+        $perPage = min(max((int) $request->integer('per_page', 15), 1), 100);
+
+        $households = $query->orderByDesc('id')->paginate(perPage: $perPage);
 
         return StaffHouseholdResource::collection($households);
     }
@@ -54,12 +54,7 @@ class HouseholdController extends Controller
             'households',
             $household->id,
             [],
-            [
-                'no_kk' => $household->no_kk,
-                'alamat' => $household->alamat,
-                'kelurahan_id' => $household->kelurahan_id,
-                'desil' => $household->desil,
-            ],
+            $this->auditSnapshot($household),
         );
 
         $household->load('kelurahan');
@@ -71,12 +66,7 @@ class HouseholdController extends Controller
 
     public function update(UpdateHouseholdRequest $request, Household $household): StaffHouseholdResource
     {
-        $before = [
-            'no_kk' => $household->no_kk,
-            'alamat' => $household->alamat,
-            'kelurahan_id' => $household->kelurahan_id,
-            'desil' => $household->desil,
-        ];
+        $before = $this->auditSnapshot($household);
 
         $household->no_kk = $request->validated('no_kk');
         $household->alamat = $request->validated('alamat');
@@ -89,12 +79,7 @@ class HouseholdController extends Controller
             'households',
             $household->id,
             $before,
-            [
-                'no_kk' => $household->no_kk,
-                'alamat' => $household->alamat,
-                'kelurahan_id' => $household->kelurahan_id,
-                'desil' => $household->desil,
-            ],
+            $this->auditSnapshot($household),
         );
 
         $household->load('kelurahan');
@@ -104,13 +89,7 @@ class HouseholdController extends Controller
 
     public function destroy(Household $household): JsonResponse
     {
-        $before = [
-            'no_kk' => $household->no_kk,
-            'alamat' => $household->alamat,
-            'kelurahan_id' => $household->kelurahan_id,
-            'desil' => $household->desil,
-        ];
-
+        $before = $this->auditSnapshot($household);
         $id = $household->id;
         $household->delete();
 
@@ -123,5 +102,20 @@ class HouseholdController extends Controller
         );
 
         return response()->json(null, 204);
+    }
+
+    /**
+     * Build an audit snapshot from NON-PII fields only.
+     * Plaintext no_kk and alamat are intentionally omitted (UU PDP / PII).
+     */
+    private function auditSnapshot(Household $h): array
+    {
+        return [
+            'id'               => $h->id,
+            'no_kk_hash'       => $h->no_kk_hash,   // non-reversible identifier
+            'kelurahan_id'     => $h->kelurahan_id,
+            'desil'            => $h->desil,
+            'source_import_id' => $h->source_import_id,
+        ];
     }
 }

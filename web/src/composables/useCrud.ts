@@ -61,7 +61,12 @@ export function useCrud(resourcePath: string) {
   }
 
   async function remove(id: number | string): Promise<void> {
-    await api.delete(`${resourcePath}/${id}`)
+    errors.value = {}
+    try {
+      await api.delete(`${resourcePath}/${id}`)
+    } catch (err) {
+      return handleError(err)
+    }
   }
 
   return { items, meta, loading, errors, fetchList, find, create, update, remove }

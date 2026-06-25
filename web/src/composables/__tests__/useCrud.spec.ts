@@ -72,4 +72,37 @@ describe('useCrud', () => {
     await crud.remove(7)
     expect(mockedApi.delete).toHaveBeenCalledWith('/staff/households/7')
   })
+
+  it('update menampung error 422 ke errors dan melempar ulang', async () => {
+    mockedApi.put.mockRejectedValueOnce({
+      response: { status: 422, data: { message: 'Data tidak valid.', errors: { nama: ['wajib diisi'] } } },
+    })
+    const crud = useCrud('/staff/households')
+    await expect(crud.update(1, {})).rejects.toBeTruthy()
+    expect(crud.errors.value.nama).toEqual(['wajib diisi'])
+  })
+
+  it('update sukses menghapus errors yang tersisa', async () => {
+    mockedApi.post.mockRejectedValueOnce({
+      response: { status: 422, data: { errors: { nama: ['wajib diisi'] } } },
+    })
+    mockedApi.put.mockResolvedValueOnce({ data: { data: { id: 1, nama: 'Budi' } } })
+    const crud = useCrud('/staff/households')
+    await expect(crud.create({})).rejects.toBeTruthy()
+    expect(crud.errors.value.nama).toBeDefined()
+    await crud.update(1, { nama: 'Budi' })
+    expect(crud.errors.value).toEqual({})
+  })
+
+  it('remove sukses menghapus errors yang tersisa dari operasi sebelumnya', async () => {
+    mockedApi.post.mockRejectedValueOnce({
+      response: { status: 422, data: { errors: { no_kk: ['No KK wajib diisi.'] } } },
+    })
+    mockedApi.delete.mockResolvedValueOnce({})
+    const crud = useCrud('/staff/households')
+    await expect(crud.create({})).rejects.toBeTruthy()
+    expect(crud.errors.value.no_kk).toBeDefined()
+    await crud.remove(7)
+    expect(crud.errors.value).toEqual({})
+  })
 })

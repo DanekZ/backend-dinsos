@@ -7,6 +7,7 @@ use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
 use App\Http\Controllers\Staff\ImportController;
 use App\Http\Controllers\Staff\UserController;
+use App\Http\Controllers\Staff\DashboardController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,6 +23,8 @@ Route::prefix('auth')->group(function () {
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('staff.dashboard');
+
     // Wilayah reference read endpoints (any authenticated role — no role restriction).
     Route::get('/kecamatan', [WilayahController::class, 'index']);
     Route::get('/kelurahan', [WilayahController::class, 'kelurahan']);

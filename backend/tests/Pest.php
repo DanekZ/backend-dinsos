@@ -26,6 +26,9 @@ pest()->extend(TestCase::class)
     ->in('Unit/Resources');
 
 pest()->extend(TestCase::class)
+    ->in('Unit/Enums');
+
+pest()->extend(TestCase::class)
     ->in('Unit/Sso');
 
 /*

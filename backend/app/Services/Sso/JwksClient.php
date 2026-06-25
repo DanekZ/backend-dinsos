@@ -37,6 +37,14 @@ class JwksClient
     }
 
     /**
+     * Bust the cached JWKS so the next call to getSigningKey() refetches.
+     */
+    public function bustCache(): void
+    {
+        Cache::forget(self::CACHE_KEY);
+    }
+
+    /**
      * @return array<string,Key>
      */
     private function signingKeys(): array

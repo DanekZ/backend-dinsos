@@ -28,21 +28,7 @@ class IdTokenValidator
     public function validate(string $idToken, string $expectedNonce): array
     {
         $kid = $this->kidFromHeader($idToken);
-        $key = $this->jwks->getSigningKey($kid);
-
-        try {
-            $claims = (array) JWT::decode($idToken, $key);
-        } catch (ExpiredException $e) {
-            throw InvalidIdTokenException::for('token expired');
-        } catch (BeforeValidException $e) {
-            throw InvalidIdTokenException::for('token not yet valid');
-        } catch (SignatureInvalidException $e) {
-            throw InvalidIdTokenException::for('signature verification failed');
-        } catch (UnexpectedValueException $e) {
-            throw InvalidIdTokenException::for('malformed token');
-        } catch (Throwable $e) {
-            throw InvalidIdTokenException::for('decode failed');
-        }
+        $claims = $this->decodeWithKey($idToken, $kid, retryOnSignatureFailure: true);
 
         $this->assertExpPresent($claims);
         $this->assertIssuer($claims);
@@ -50,6 +36,39 @@ class IdTokenValidator
         $this->assertNonce($claims, $expectedNonce);
 
         return $claims;
+    }
+
+    /**
+     * Decode the JWT, busting the JWKS cache and retrying once on signature failure
+     * to handle SSO key-rotation (same kid, new key material).
+     *
+     * @return array<string,mixed>
+     */
+    private function decodeWithKey(string $idToken, string $kid, bool $retryOnSignatureFailure): array
+    {
+        $key = $this->jwks->getSigningKey($kid);
+
+        try {
+            return (array) JWT::decode($idToken, $key);
+        } catch (ExpiredException) {
+            throw InvalidIdTokenException::for('token expired');
+        } catch (BeforeValidException) {
+            throw InvalidIdTokenException::for('token not yet valid');
+        } catch (SignatureInvalidException) {
+            if ($retryOnSignatureFailure) {
+                // The SSO may have rotated the key under the same kid.
+                // Bust the cache and try one more time with fresh JWKS.
+                $this->jwks->bustCache();
+
+                return $this->decodeWithKey($idToken, $kid, retryOnSignatureFailure: false);
+            }
+
+            throw InvalidIdTokenException::for('signature verification failed');
+        } catch (UnexpectedValueException) {
+            throw InvalidIdTokenException::for('malformed token');
+        } catch (Throwable) {
+            throw InvalidIdTokenException::for('decode failed');
+        }
     }
 
     private function kidFromHeader(string $idToken): string

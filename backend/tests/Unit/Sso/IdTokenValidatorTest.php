@@ -179,3 +179,45 @@ it('rejects a validly-signed token that has no exp claim', function () {
 
     makeIdTokenValidator()->validate($token, 'nonce-abc');
 })->throws(InvalidIdTokenException::class, 'exp');
+
+// ---------------------------------------------------------------------------
+// Key-rotation tests (Fix B)
+// ---------------------------------------------------------------------------
+
+it('re-fetches JWKS and succeeds after an SSO key rotation (same kid, new key material)', function () {
+    $keyA = new SsoTestKeys(); // keypair currently in cache (stale)
+    $keyB = new SsoTestKeys(); // keypair that the SSO rotated to
+
+    // Seed the cache with keypair A's JWKS so the first decode attempt uses it.
+    Cache::put('sso:jwks', $keyA->jwks(), 600);
+
+    // The Http::fake must return keypair B so the refetch (after signature failure) gets the right key.
+    Http::fake([
+        config('sso.endpoints.jwks') => Http::response($keyB->jwks(), 200),
+    ]);
+
+    // Token is signed by keypair B (post-rotation).
+    $token = $keyB->signIdToken($keyB->defaultClaims());
+
+    $claims = makeIdTokenValidator()->validate($token, 'nonce-abc');
+
+    expect($claims['sub'])->toBe('sso-user-123');
+});
+
+it('rejects a forged token even after the JWKS cache is busted and refetched', function () {
+    $legitimateKeys = new SsoTestKeys(); // real SSO keypair
+    $attacker       = new SsoTestKeys(); // attacker keypair — never published
+
+    // Seed cache with legitimate JWKS (first attempt uses this).
+    Cache::put('sso:jwks', $legitimateKeys->jwks(), 600);
+
+    // Refetch also returns the legitimate JWKS (not the attacker's).
+    Http::fake([
+        config('sso.endpoints.jwks') => Http::response($legitimateKeys->jwks(), 200),
+    ]);
+
+    // Token signed with attacker's private key — invalid against both cached and fresh JWKS.
+    $token = $attacker->signIdToken($attacker->defaultClaims());
+
+    makeIdTokenValidator()->validate($token, 'nonce-abc');
+})->throws(InvalidIdTokenException::class);

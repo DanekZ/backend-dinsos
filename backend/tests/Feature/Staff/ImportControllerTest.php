@@ -230,3 +230,54 @@ it('viewer mendapat 403 saat mencoba commit', function () {
 it('menolak akses anonim ke daftar impor', function () {
     getJson('/api/staff/imports')->assertUnauthorized();
 });
+
+it('stage mengembalikan 422 dan tidak menghapus baris jika batch sudah Committed', function () {
+    Storage::fake('local');
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+
+    $batch = ImportBatch::create([
+        'file' => 'imports/committed.csv',
+        'jenis' => ImportJenis::Bansos,
+        'status' => ImportStatus::Committed,
+        'total_rows' => 2,
+        'ok_rows' => 2,
+        'error_rows' => 0,
+    ]);
+
+    // Create some existing rows for the committed batch
+    ImportRow::create(['import_id' => $batch->id, 'row_no' => 1, 'raw_json' => ['nik' => '1234567890123456'], 'errors' => [], 'is_valid' => true]);
+    ImportRow::create(['import_id' => $batch->id, 'row_no' => 2, 'raw_json' => ['nik' => '2234567890123456'], 'errors' => [], 'is_valid' => true]);
+
+    $rowCountBefore = ImportRow::where('import_id', $batch->id)->count();
+
+    $response = actingAs($operator, 'sanctum')
+        ->postJson("/api/staff/imports/{$batch->id}/stage");
+
+    $response->assertStatus(422)
+        ->assertJsonPath('message', 'Batch impor tidak dapat di-stage pada status saat ini.');
+
+    // Existing rows must NOT be deleted
+    expect(ImportRow::where('import_id', $batch->id)->count())->toBe($rowCountBefore);
+});
+
+it('commit mengembalikan 422 jika batch masih berstatus Uploaded', function () {
+    Queue::fake();
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+
+    $batch = ImportBatch::create([
+        'file' => 'imports/uploaded.csv',
+        'jenis' => ImportJenis::Bansos,
+        'status' => ImportStatus::Uploaded,
+        'total_rows' => 0,
+        'ok_rows' => 0,
+        'error_rows' => 0,
+    ]);
+
+    $response = actingAs($operator, 'sanctum')
+        ->postJson("/api/staff/imports/{$batch->id}/commit");
+
+    $response->assertStatus(422)
+        ->assertJsonPath('message', 'Batch impor harus dalam status preview sebelum dapat di-commit.');
+
+    Queue::assertNotPushed(CommitImportJob::class);
+});

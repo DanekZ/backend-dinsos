@@ -85,6 +85,12 @@ class ImportController extends Controller
 
     public function stage(StageImportRequest $request, ImportBatch $batch, StageImport $stageImport): JsonResponse
     {
+        if (! in_array($batch->status, [ImportStatus::Uploaded, ImportStatus::Preview], true)) {
+            return response()->json([
+                'message' => 'Batch impor tidak dapat di-stage pada status saat ini.',
+            ], 422);
+        }
+
         $batch->rows()->delete();
 
         $mapping = $request->mapping() !== []
@@ -113,6 +119,12 @@ class ImportController extends Controller
 
     public function commit(Request $request, ImportBatch $batch): JsonResponse
     {
+        if ($batch->status !== ImportStatus::Preview) {
+            return response()->json([
+                'message' => 'Batch impor harus dalam status preview sebelum dapat di-commit.',
+            ], 422);
+        }
+
         CommitImportJob::dispatch($batch);
 
         return response()->json([

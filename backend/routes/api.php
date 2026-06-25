@@ -5,6 +5,7 @@ use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\BansosDisbursementController;
 use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
+use App\Http\Controllers\Staff\UserController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
 
@@ -34,6 +35,15 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
     // Admin-only route: user management tier.
     Route::post('/_probe/admin', fn () => response()->json(['ok' => true, 'scope' => 'admin']))
         ->middleware('role:admin');
+
+    // Users CRUD — admin only.
+    Route::middleware('role:admin')->group(function () {
+        Route::get('users', [UserController::class, 'index']);
+        Route::post('users', [UserController::class, 'store']);
+        Route::get('users/{user}', [UserController::class, 'show']);
+        Route::put('users/{user}', [UserController::class, 'update']);
+        Route::delete('users/{user}', [UserController::class, 'destroy']);
+    });
 
     // Households CRUD — read: any authenticated role; write: admin + operator.
     Route::get('households', [HouseholdController::class, 'index'])->name('staff.households.index');

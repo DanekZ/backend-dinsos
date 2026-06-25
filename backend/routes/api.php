@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Public\PublicController;
+use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('public')->middleware('throttle:60,1')->group(function () {
@@ -16,6 +17,10 @@ Route::prefix('auth')->group(function () {
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
+    // Wilayah reference read endpoints (any authenticated role — no role restriction).
+    Route::get('/kecamatan', [WilayahController::class, 'index']);
+    Route::get('/kelurahan', [WilayahController::class, 'kelurahan']);
+
     // Read route: any authenticated staff (no role restriction).
     Route::get('/_probe/read', fn () => response()->json(['ok' => true, 'scope' => 'read']));
 

@@ -69,12 +69,12 @@ class SsoController extends Controller
 
     /**
      * Handle the SSO callback: exchange code, validate id_token, provision user,
-     * mint a Sanctum token, and return JSON {token, user}.
+     * mint a Sanctum token, and return JSON {token, user} OR redirect to the SPA.
      *
      * Security: state is single-use (Cache::pull), full ES256 id_token validation,
-     * client_secret never in logs, token never in audit log.
+     * client_secret never in logs, token never in audit log or redirect URL logs.
      */
-    public function callback(Request $request): JsonResponse
+    public function callback(Request $request): JsonResponse|RedirectResponse
     {
         $state = (string) $request->query('state', '');
         $code = (string) $request->query('code', '');
@@ -143,7 +143,25 @@ class SsoController extends Controller
             after: ['sso_sub' => $user->sso_sub, 'ability' => $ability],
         );
 
-        // 8. Return token + non-PII user summary.
+        // 8a. Browser navigation (the SSO redirected the user's actual browser here):
+        //     hand the SPA the token via a 302 to the configured SPA callback URL.
+        //     SECURITY: token rides in the query string for this first-party handoff;
+        //     the SPA MUST consume it and strip it from the URL immediately (Task 5).
+        //     Never log this URL.
+        if (! $request->expectsJson()) {
+            $spaCallbackUrl = (string) config('sso.spa_callback_url');
+            $separator = str_contains($spaCallbackUrl, '?') ? '&' : '?';
+            $location = $spaCallbackUrl.$separator.http_build_query(
+                ['token' => $token],
+                '',
+                '&',
+                PHP_QUERY_RFC3986,
+            );
+
+            return redirect()->away($location);
+        }
+
+        // 8b. JSON client (the SPA's own XHR / all Task-4 tests): unchanged contract.
         return response()->json([
             'token' => $token,
             'user' => [

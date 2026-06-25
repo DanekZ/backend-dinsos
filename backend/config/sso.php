@@ -16,6 +16,11 @@ return [
     // Where the SSO returns the user after RP-initiated logout.
     'post_logout_redirect_uri' => env('SSO_POST_LOGOUT_REDIRECT_URI', 'http://localhost:5173/'),
 
+    // Where a BROWSER-style SSO callback lands the user back inside the SPA.
+    // The minted token is appended as ?token=...; the SPA must immediately
+    // consume it and strip it from the URL (see Plan 5, Task 5).
+    'spa_callback_url' => env('SSO_SPA_CALLBACK_URL', 'http://localhost:5173/auth/sso/callback'),
+
     // DinSos owns authorization. New SSO identities default to this role.
     // NEVER assign staff roles from SSO claims.
     'default_new_user_role' => env('SSO_DEFAULT_NEW_USER_ROLE', 'penerima'),

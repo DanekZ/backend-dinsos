@@ -113,8 +113,20 @@ export const routes: RouteRecordRaw[] = [
       {
         path: 'users',
         name: 'users',
-        meta: { roles: ['admin'] },
+        meta: { requiresAuth: true, roles: ['admin'] },
         component: () => import('@/views/users/UsersListView.vue'),
+      },
+      {
+        path: 'users/baru',
+        name: 'users.create',
+        meta: { requiresAuth: true, roles: ['admin'] },
+        component: () => import('@/views/users/UserFormView.vue'),
+      },
+      {
+        path: 'users/:id/edit',
+        name: 'users.edit',
+        meta: { requiresAuth: true, roles: ['admin'] },
+        component: () => import('@/views/users/UserFormView.vue'),
       },
       {
         path: 'import',

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Auth\SsoController;
 use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\AuditController;
 use App\Http\Controllers\Staff\BansosDisbursementController;
@@ -21,6 +22,9 @@ Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
     Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
+
+    // SSO Authorization Code + PKCE flow — no auth required (starts the login).
+    Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect');
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {

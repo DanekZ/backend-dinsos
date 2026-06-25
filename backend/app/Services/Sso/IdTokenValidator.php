@@ -1,0 +1,101 @@
+<?php
+
+namespace App\Services\Sso;
+
+use App\Exceptions\Sso\InvalidIdTokenException;
+use Firebase\JWT\BeforeValidException;
+use Firebase\JWT\ExpiredException;
+use Firebase\JWT\JWT;
+use Firebase\JWT\SignatureInvalidException;
+use Throwable;
+use UnexpectedValueException;
+
+class IdTokenValidator
+{
+    public function __construct(private readonly JwksClient $jwks)
+    {
+        // Small leeway for clock skew (seconds).
+        JWT::$leeway = 5;
+    }
+
+    /**
+     * Verify the ES256 id_token signature and assert iss/aud/exp/nonce.
+     *
+     * @return array<string,mixed> the verified claims
+     *
+     * @throws InvalidIdTokenException
+     */
+    public function validate(string $idToken, string $expectedNonce): array
+    {
+        $kid = $this->kidFromHeader($idToken);
+        $key = $this->jwks->getSigningKey($kid);
+
+        try {
+            $claims = (array) JWT::decode($idToken, $key);
+        } catch (ExpiredException $e) {
+            throw InvalidIdTokenException::for('token expired');
+        } catch (BeforeValidException $e) {
+            throw InvalidIdTokenException::for('token not yet valid');
+        } catch (SignatureInvalidException $e) {
+            throw InvalidIdTokenException::for('signature verification failed');
+        } catch (UnexpectedValueException $e) {
+            throw InvalidIdTokenException::for('malformed token');
+        } catch (Throwable $e) {
+            throw InvalidIdTokenException::for('decode failed');
+        }
+
+        $this->assertIssuer($claims);
+        $this->assertAudience($claims);
+        $this->assertNonce($claims, $expectedNonce);
+
+        return $claims;
+    }
+
+    private function kidFromHeader(string $idToken): string
+    {
+        $parts = explode('.', $idToken);
+        if (count($parts) !== 3) {
+            throw InvalidIdTokenException::for('malformed token');
+        }
+
+        $decoded = base64_decode(strtr($parts[0], '-_', '+/'), true);
+        $header = $decoded !== false ? json_decode($decoded, true) : null;
+
+        if (! is_array($header) || empty($header['kid'])) {
+            throw InvalidIdTokenException::for('missing kid header');
+        }
+
+        return (string) $header['kid'];
+    }
+
+    /** @param array<string,mixed> $claims */
+    private function assertIssuer(array $claims): void
+    {
+        if (($claims['iss'] ?? null) !== config('sso.issuer')) {
+            throw InvalidIdTokenException::for('issuer mismatch');
+        }
+    }
+
+    /** @param array<string,mixed> $claims */
+    private function assertAudience(array $claims): void
+    {
+        $aud = $claims['aud'] ?? null;
+        $expected = config('sso.client_id');
+
+        $audiences = is_array($aud) ? $aud : [$aud];
+
+        if (! in_array($expected, $audiences, true)) {
+            throw InvalidIdTokenException::for('audience mismatch');
+        }
+    }
+
+    /** @param array<string,mixed> $claims */
+    private function assertNonce(array $claims, string $expectedNonce): void
+    {
+        $nonce = $claims['nonce'] ?? null;
+
+        if (! is_string($nonce) || ! hash_equals($expectedNonce, $nonce)) {
+            throw InvalidIdTokenException::for('nonce mismatch');
+        }
+    }
+}

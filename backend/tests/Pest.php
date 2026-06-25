@@ -25,6 +25,9 @@ pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Unit/Resources');
 
+pest()->extend(TestCase::class)
+    ->in('Unit/Sso');
+
 /*
 |--------------------------------------------------------------------------
 | Expectations

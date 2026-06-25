@@ -26,11 +26,9 @@ export function tanggal(d: string | Date | null | undefined): string {
   return tanggalFormatter.format(date).replace(/\./g, '')
 }
 
-export const roleLabel: Record<string, string> = {
-  admin: 'Administrator',
-  operator: 'Operator',
-  viewer: 'Hanya Lihat',
-}
+/** Map a role key to its Bahasa Indonesia display label. */
+export const roleLabel = (role: string): string =>
+  ({ admin: 'Administrator', operator: 'Operator', viewer: 'Pemantau' })[role] ?? role
 
 export const statusLabel: Record<string, string> = {
   disalurkan: 'Disalurkan',

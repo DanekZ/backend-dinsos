@@ -25,9 +25,9 @@ describe('format helpers', () => {
   })
 
   it('maps enum values to Bahasa labels', () => {
-    expect(roleLabel.admin).toBe('Administrator')
-    expect(roleLabel.operator).toBe('Operator')
-    expect(roleLabel.viewer).toBe('Hanya Lihat')
+    expect(roleLabel('admin')).toBe('Administrator')
+    expect(roleLabel('operator')).toBe('Operator')
+    expect(roleLabel('viewer')).toBe('Pemantau')
     expect(statusLabel.disalurkan).toBe('Disalurkan')
     expect(jenisBansosLabel.pkh).toBe('PKH')
     expect(disabilityJenisLabel.netra).toBe('Disabilitas Netra')

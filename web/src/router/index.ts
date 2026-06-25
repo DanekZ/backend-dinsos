@@ -1,23 +1,135 @@
-import { createRouter, createWebHistory } from 'vue-router'
-import HomeView from '../views/HomeView.vue'
+import {
+  createRouter,
+  createWebHistory,
+  type Router,
+  type RouteRecordRaw,
+} from 'vue-router'
+import AppLayout from '@/layouts/AppLayout.vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
+import { useAuthStore } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    requiresAuth?: boolean
+    roles?: string[]
+  }
+}
+
+export const routes: RouteRecordRaw[] = [
+  {
+    path: '/login',
+    component: AuthLayout,
+    children: [
+      {
+        path: '',
+        name: 'login',
+        component: () => import('@/views/LoginView.vue'),
+      },
+    ],
+  },
+  {
+    path: '/',
+    component: AppLayout,
+    meta: { requiresAuth: true },
+    children: [
+      { path: '', redirect: '/dashboard' },
+      {
+        path: 'dashboard',
+        name: 'dashboard',
+        component: () => import('@/views/DashboardView.vue'),
+      },
+      {
+        path: 'households',
+        name: 'households',
+        component: () => import('@/views/households/HouseholdsListView.vue'),
+      },
+      {
+        path: 'individuals',
+        name: 'individuals',
+        component: () => import('@/views/individuals/IndividualsListView.vue'),
+      },
+      {
+        path: 'programs',
+        name: 'programs',
+        component: () => import('@/views/programs/ProgramsListView.vue'),
+      },
+      {
+        path: 'disbursements',
+        name: 'disbursements',
+        component: () => import('@/views/disbursements/DisbursementsListView.vue'),
+      },
+      {
+        path: 'users',
+        name: 'users',
+        meta: { roles: ['admin'] },
+        component: () => import('@/views/users/UsersListView.vue'),
+      },
+      {
+        path: 'import',
+        name: 'import',
+        component: () => import('@/views/imports/ImportWizardView.vue'),
+      },
+      {
+        path: 'audit',
+        name: 'audit',
+        meta: { roles: ['admin'] },
+        component: () => import('@/views/AuditView.vue'),
+      },
+      {
+        path: 'forbidden',
+        name: 'forbidden',
+        component: () => import('@/views/ForbiddenView.vue'),
+      },
+    ],
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/dashboard',
+  },
+]
+
+export function attachGuards(router: Router): void {
+  router.beforeEach(async (to) => {
+    const auth = useAuthStore()
+
+    // If token is present but user is null, try to restore user via fetchMe
+    if (auth.token && !auth.user) {
+      try {
+        await auth.fetchMe()
+      } catch {
+        // fetchMe failed (e.g. expired token) — clear auth state
+        await auth.logout()
+        if (to.path !== '/login') {
+          return { path: '/login' }
+        }
+        return true
+      }
+    }
+
+    // Authenticated user trying to visit login → redirect to dashboard
+    if (auth.isAuthenticated && to.name === 'login') {
+      return { path: '/dashboard' }
+    }
+
+    // Protected route but not authenticated → redirect to login
+    if (to.meta.requiresAuth && !auth.isAuthenticated) {
+      return { path: '/login' }
+    }
+
+    // Route requires specific roles and user doesn't have them → forbidden
+    if (to.meta.roles && !auth.hasRole(...to.meta.roles)) {
+      return { path: '/forbidden' }
+    }
+
+    return true
+  })
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [
-    {
-      path: '/',
-      name: 'home',
-      component: HomeView,
-    },
-    {
-      path: '/about',
-      name: 'about',
-      // route level code-splitting
-      // this generates a separate chunk (About.[hash].js) for this route
-      // which is lazy-loaded when the route is visited.
-      component: () => import('../views/AboutView.vue'),
-    },
-  ],
+  routes,
 })
+
+attachGuards(router)
 
 export default router

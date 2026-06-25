@@ -34,7 +34,7 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('pin-login', function (Request $request) {
             return [
                 Limit::perMinute(10)->by($request->ip()),
-                Limit::perMinute(10)->by('nik:'.sha1((string) $request->input('nik'))),
+                Limit::perMinute(5)->by('nik:'.sha1((string) $request->input('nik'))),
             ];
         });
     }

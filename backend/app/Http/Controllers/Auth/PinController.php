@@ -77,12 +77,18 @@ class PinController extends Controller
             ])->status(422);
         }
 
-        // Locked: reject regardless of PIN correctness.
+        // Lock expiry: reset counters so a post-expiry wrong PIN doesn't immediately re-lock.
+        if ($cred->locked_until !== null && ! $cred->locked_until->isFuture()) {
+            $cred->failed_attempts = 0;
+            $cred->locked_until = null;
+            $cred->save();
+        }
+
+        // Locked: reject with generic message — do NOT reveal lock state per NIK.
         if ($cred->isLocked()) {
-            return response()->json([
-                'message' => 'Akun terkunci sementara. Coba lagi nanti.',
-                'errors' => ['nik' => ['Akun terkunci sementara. Coba lagi nanti.']],
-            ], 423);
+            throw ValidationException::withMessages([
+                'nik' => ['NIK atau PIN salah.'],
+            ])->status(422);
         }
 
         // Wrong PIN: increment + maybe lock. Use raw attribute to bypass 'hashed' cast.

@@ -8,6 +8,7 @@ use App\Support\Pii\NikHasher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 
 uses(RefreshDatabase::class);
 
@@ -103,10 +104,14 @@ it('locks the account after 5 failed attempts and rejects even a correct PIN whi
     expect($cred->locked_until)->not->toBeNull();
     expect($cred->locked_until->isFuture())->toBeTrue();
 
-    // correct PIN while locked -> still rejected with the lock message
+    // Clear the per-NIK rate limit so the 6th request isn't throttled (we're testing lock logic, not throttle).
+    // The throttle middleware stores the key as md5($limiterName . $limitKey).
+    RateLimiter::clear(md5('pin-login'.'nik:'.sha1('3274010101900001')));
+
+    // correct PIN while locked -> generic 422 (no NIK enumeration via distinct locked response)
     $this->postJson('/api/auth/pin/login', ['nik' => '3274010101900001', 'pin' => '654321'])
-        ->assertStatus(423)
-        ->assertJson(['message' => 'Akun terkunci sementara. Coba lagi nanti.']);
+        ->assertStatus(422)
+        ->assertJson(['message' => 'NIK atau PIN salah.']);
 });
 
 it('validates that nik and pin are required', function () {

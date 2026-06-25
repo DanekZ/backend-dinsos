@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PinController;
+use App\Http\Controllers\Auth\RecipientLinkController;
 use App\Http\Controllers\Auth\SsoController;
 use App\Http\Controllers\Public\PublicController;
 use App\Http\Controllers\Staff\AuditController;
@@ -31,6 +32,11 @@ Route::prefix('auth')->group(function () {
     // NIK + PIN fallback auth.
     Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');
     Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima']);
+
+    // Penerima: one-time NIK+nama+tgl_lahir binding to bansos record.
+    Route::post('/recipient/bind', [RecipientLinkController::class, 'bind'])
+        ->middleware(['auth:sanctum', 'throttle:20,1'])
+        ->name('auth.recipient.bind');
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {

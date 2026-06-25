@@ -44,6 +44,7 @@ class IdTokenValidator
             throw InvalidIdTokenException::for('decode failed');
         }
 
+        $this->assertExpPresent($claims);
         $this->assertIssuer($claims);
         $this->assertAudience($claims);
         $this->assertNonce($claims, $expectedNonce);
@@ -66,6 +67,19 @@ class IdTokenValidator
         }
 
         return (string) $header['kid'];
+    }
+
+    /**
+     * OIDC requires `exp`. firebase/php-jwt only checks expiry when `exp` is present,
+     * so a validly-signed token without `exp` would never expire. Reject such tokens.
+     *
+     * @param array<string,mixed> $claims
+     */
+    private function assertExpPresent(array $claims): void
+    {
+        if (! array_key_exists('exp', $claims)) {
+            throw InvalidIdTokenException::for('klaim exp tidak ada (wajib menurut OIDC)');
+        }
     }
 
     /** @param array<string,mixed> $claims */

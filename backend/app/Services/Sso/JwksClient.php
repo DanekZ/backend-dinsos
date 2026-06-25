@@ -2,6 +2,7 @@
 
 namespace App\Services\Sso;
 
+use App\Exceptions\Sso\InvalidIdTokenException;
 use Firebase\JWT\JWK;
 use Firebase\JWT\Key;
 use Illuminate\Support\Facades\Cache;
@@ -23,7 +24,16 @@ class JwksClient
             throw new RuntimeException("Signing key not found for kid [{$kid}].");
         }
 
-        return $keys[$kid];
+        $key = $keys[$kid];
+        $expectedAlg = config('sso.signing_alg', 'ES256');
+
+        if ($key->getAlgorithm() !== $expectedAlg) {
+            throw InvalidIdTokenException::for(
+                "algoritma kunci JWKS tidak sesuai: diharapkan {$expectedAlg}, ditemukan {$key->getAlgorithm()}"
+            );
+        }
+
+        return $key;
     }
 
     /**

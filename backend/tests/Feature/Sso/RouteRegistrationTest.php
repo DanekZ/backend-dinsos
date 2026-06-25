@@ -19,6 +19,7 @@ it('registers every plan 4 auth and penerima route', function () {
         ['GET', 'api/auth/sso/redirect'],
         ['GET', 'api/auth/sso/callback'],
         ['POST', 'api/auth/sso/logout'],
+        ['POST', 'api/auth/sso/backchannel'],
         ['POST', 'api/auth/pin/login'],
         ['POST', 'api/auth/pin/set'],
         ['POST', 'api/auth/recipient/bind'],

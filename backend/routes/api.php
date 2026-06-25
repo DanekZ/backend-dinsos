@@ -42,7 +42,7 @@ Route::prefix('auth')->group(function () {
 
     // Penerima: one-time NIK+nama+tgl_lahir binding to bansos record.
     Route::post('/recipient/bind', [RecipientLinkController::class, 'bind'])
-        ->middleware(['auth:sanctum', 'throttle:20,1'])
+        ->middleware(['auth:sanctum', 'ability:penerima', 'role:penerima', 'throttle:20,1'])
         ->name('auth.recipient.bind');
 });
 

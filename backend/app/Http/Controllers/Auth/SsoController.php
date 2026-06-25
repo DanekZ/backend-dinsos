@@ -18,6 +18,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 
 class SsoController extends Controller
@@ -215,12 +216,13 @@ class SsoController extends Controller
             $claims = $validator->validate($logoutToken);
         } catch (InvalidLogoutTokenException $e) {
             // Generic — do not leak validation details to caller. Spec: 400 on invalid token.
+            Log::debug('SSO backchannel logout token rejected', ['detail' => $e->getMessage()]);
             AuditLogger::record(
                 action: 'auth.sso.backchannel.rejected',
                 entity: User::class,
                 entityId: null,
                 before: [],
-                after: ['reason' => $e->getMessage()],
+                after: ['reason' => 'invalid_logout_token'],
             );
 
             return response()->json([

@@ -34,7 +34,7 @@ Route::prefix('auth')->group(function () {
     Route::post('/sso/logout', [SsoController::class, 'logout'])->middleware('auth:sanctum');
 
     // SSO back-channel logout — public, called by SSO server directly.
-    Route::post('/sso/backchannel', [SsoController::class, 'backchannel']);
+    Route::post('/sso/backchannel', [SsoController::class, 'backchannel'])->middleware('throttle:60,1');
 
     // NIK + PIN fallback auth.
     Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');

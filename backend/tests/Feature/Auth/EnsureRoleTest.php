@@ -36,7 +36,7 @@ it('forbids an operator on an admin-only route', function () {
 
     getJson('/_test/admin-only')
         ->assertStatus(403)
-        ->assertJsonPath('message', 'Anda tidak memiliki akses untuk tindakan ini.');
+        ->assertJsonPath('message', 'Anda tidak memiliki hak akses untuk tindakan ini.');
 });
 
 it('allows operator on an admin-or-operator route', function () {

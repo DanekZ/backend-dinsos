@@ -28,6 +28,11 @@ class UserFactory extends Factory
         ];
     }
 
+    public function admin(): static
+    {
+        return $this->state(fn () => ['role' => UserRole::admin]);
+    }
+
     public function operator(): static
     {
         return $this->state(fn () => ['role' => UserRole::operator]);

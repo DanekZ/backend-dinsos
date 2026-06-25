@@ -14,3 +14,16 @@ Route::prefix('auth')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
     Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
 });
+
+Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
+    // Read route: any authenticated staff (no role restriction).
+    Route::get('/_probe/read', fn () => response()->json(['ok' => true, 'scope' => 'read']));
+
+    // Data-write route: admin + operator (data CRUD + import).
+    Route::post('/_probe/data', fn () => response()->json(['ok' => true, 'scope' => 'data']))
+        ->middleware('role:admin,operator');
+
+    // Admin-only route: user management tier.
+    Route::post('/_probe/admin', fn () => response()->json(['ok' => true, 'scope' => 'admin']))
+        ->middleware('role:admin');
+});

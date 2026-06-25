@@ -26,8 +26,7 @@ class EnsureRole
 
         if (! in_array($currentRole, $roles, true)) {
             return response()->json([
-                'message' => 'Anda tidak memiliki akses untuk tindakan ini.',
-                'errors' => [],
+                'message' => 'Anda tidak memiliki hak akses untuk tindakan ini.',
             ], 403);
         }
 

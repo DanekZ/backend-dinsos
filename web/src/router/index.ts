@@ -58,8 +58,21 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: 'individuals',
-        name: 'individuals',
+        name: 'individuals.list',
         component: () => import('@/views/individuals/IndividualsListView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator', 'viewer'] },
+      },
+      {
+        path: 'individuals/baru',
+        name: 'individuals.create',
+        component: () => import('@/views/individuals/IndividualFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
+      },
+      {
+        path: 'individuals/:id/edit',
+        name: 'individuals.edit',
+        component: () => import('@/views/individuals/IndividualFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
       },
       {
         path: 'programs',

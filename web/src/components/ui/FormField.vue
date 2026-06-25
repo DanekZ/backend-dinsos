@@ -6,6 +6,8 @@ const props = withDefaults(
     label: string
     modelValue?: any
     error?: string | string[]
+    errors?: string[]
+    name?: string
     type?: string
     required?: boolean
     id?: string
@@ -19,6 +21,7 @@ const generatedId = useId()
 const fieldId = computed(() => props.id ?? `field-${generatedId}`)
 
 const errorText = computed(() => {
+  if (props.errors && props.errors.length) return props.errors[0]
   if (!props.error) return ''
   return Array.isArray(props.error) ? props.error[0] : props.error
 })

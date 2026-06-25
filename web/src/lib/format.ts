@@ -62,6 +62,7 @@ const disabilityJenisMap: Record<string, string> = {
   fisik: 'Fisik',
   netra: 'Netra (Penglihatan)',
   rungu: 'Rungu (Pendengaran)',
+  rungu_wicara: 'Rungu-Wicara',
   wicara: 'Wicara',
   mental: 'Mental',
   intelektual: 'Intelektual',
@@ -71,6 +72,17 @@ const disabilityJenisMap: Record<string, string> = {
 /** Map a disability jenis key to its Bahasa label. Returns key if unknown. */
 export function disabilityJenisLabel(key: string): string {
   return disabilityJenisMap[key] ?? key
+}
+
+const disabilityTingkatMap: Record<string, string> = {
+  ringan: 'Ringan',
+  sedang: 'Sedang',
+  berat: 'Berat',
+}
+
+/** Map a disability tingkat key to its Bahasa label. Returns key if unknown. */
+export function disabilityTingkatLabel(key: string): string {
+  return disabilityTingkatMap[key] ?? key
 }
 
 export function statusLabelOf(key: string): string {

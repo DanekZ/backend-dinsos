@@ -6,6 +6,8 @@ import {
 } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
+import PublicLayout from '@/layouts/PublicLayout.vue'
+import PublicDashboardView from '@/views/public/PublicDashboardView.vue'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -16,6 +18,18 @@ declare module 'vue-router' {
 }
 
 export const routes: RouteRecordRaw[] = [
+  {
+    path: '/',
+    component: PublicLayout,
+    children: [
+      {
+        path: '',
+        name: 'public-dashboard',
+        component: PublicDashboardView,
+        meta: {},
+      },
+    ],
+  },
   {
     path: '/login',
     component: AuthLayout,

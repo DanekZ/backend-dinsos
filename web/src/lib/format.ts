@@ -1,29 +1,30 @@
-const rupiahFormatter = new Intl.NumberFormat('id-ID', {
+const rupiahFmt = new Intl.NumberFormat('id-ID', {
   style: 'currency',
   currency: 'IDR',
   minimumFractionDigits: 0,
   maximumFractionDigits: 0,
 })
 
-/** Format a number as Rupiah, e.g. 1500000 -> "Rp 1.500.000". */
-export function rupiah(n: number): string {
-  if (n === null || n === undefined || Number.isNaN(n)) return 'Rp 0'
-  // Intl uses "Rp 1.500.000"; normalise the separator to a plain space.
-  return rupiahFormatter.format(n).replace(/ /g, ' ')
+/** Format a number as Rupiah, e.g. 1500000 -> "Rp 1.500.000". null/undefined -> "Rp 0". */
+export function rupiah(n: number | null | undefined): string {
+  const value = typeof n === 'number' && Number.isFinite(n) ? n : 0
+  // Intl uses NBSP between "Rp" and digits; normalise to a plain space.
+  return rupiahFmt.format(value).replace(/ /g, ' ')
 }
 
-const tanggalFormatter = new Intl.DateTimeFormat('id-ID', {
+const tanggalFmt = new Intl.DateTimeFormat('id-ID', {
   day: '2-digit',
   month: 'short',
   year: 'numeric',
 })
 
-/** Format a date as "dd MMM yyyy" (id-ID), e.g. "15 Jan 2026". Empty -> "-". */
+/** Format a date as "dd MMM yyyy" (id-ID), e.g. "05 Jan 2026". Empty -> "-". */
 export function tanggal(d: string | Date | null | undefined): string {
-  if (!d) return '-'
+  if (d === null || d === undefined || d === '') return '-'
   const date = d instanceof Date ? d : new Date(d)
   if (Number.isNaN(date.getTime())) return '-'
-  return tanggalFormatter.format(date).replace(/\./g, '')
+  // id-ID locale may produce dots in month abbreviations; strip them.
+  return tanggalFmt.format(date).replace(/\./g, '')
 }
 
 /** Map a role key to its Bahasa Indonesia display label. */
@@ -57,12 +58,21 @@ export const jenisKelaminLabel: Record<string, string> = {
   P: 'Perempuan',
 }
 
-export const disabilityJenisLabel: Record<string, string> = {
-  netra: 'Disabilitas Netra',
-  rungu: 'Disabilitas Rungu',
-  wicara: 'Disabilitas Wicara',
-  fisik: 'Disabilitas Fisik',
-  mental: 'Disabilitas Mental',
-  intelektual: 'Disabilitas Intelektual',
-  ganda: 'Disabilitas Ganda',
+const disabilityJenisMap: Record<string, string> = {
+  fisik: 'Fisik',
+  netra: 'Netra (Penglihatan)',
+  rungu: 'Rungu (Pendengaran)',
+  wicara: 'Wicara',
+  mental: 'Mental',
+  intelektual: 'Intelektual',
+  ganda: 'Ganda',
+}
+
+/** Map a disability jenis key to its Bahasa label. Returns key if unknown. */
+export function disabilityJenisLabel(key: string): string {
+  return disabilityJenisMap[key] ?? key
+}
+
+export function statusLabelOf(key: string): string {
+  return statusLabel[key] ?? key
 }

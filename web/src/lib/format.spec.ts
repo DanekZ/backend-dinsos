@@ -30,7 +30,7 @@ describe('format helpers', () => {
     expect(roleLabel('viewer')).toBe('Pemantau')
     expect(statusLabel.disalurkan).toBe('Disalurkan')
     expect(jenisBansosLabel.pkh).toBe('PKH')
-    expect(disabilityJenisLabel.netra).toBe('Disabilitas Netra')
+    expect(disabilityJenisLabel('netra')).toBe('Netra (Penglihatan)')
     expect(sumberDanaLabel.apbn).toBe('APBN')
     expect(jenisKelaminLabel.L).toBe('Laki-laki')
   })

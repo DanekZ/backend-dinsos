@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Public\PublicController;
+use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
@@ -51,5 +52,15 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
         Route::post('individuals', [\App\Http\Controllers\Staff\IndividualController::class, 'store']);
         Route::put('individuals/{individual}', [\App\Http\Controllers\Staff\IndividualController::class, 'update']);
         Route::delete('individuals/{individual}', [\App\Http\Controllers\Staff\IndividualController::class, 'destroy']);
+    });
+
+    // Bansos Programs CRUD — read: any authenticated role; write: admin + operator.
+    Route::get('bansos-programs', [BansosProgramController::class, 'index']);
+    Route::get('bansos-programs/{bansosProgram}', [BansosProgramController::class, 'show']);
+
+    Route::middleware('role:admin,operator')->group(function () {
+        Route::post('bansos-programs', [BansosProgramController::class, 'store']);
+        Route::put('bansos-programs/{bansosProgram}', [BansosProgramController::class, 'update']);
+        Route::delete('bansos-programs/{bansosProgram}', [BansosProgramController::class, 'destroy']);
     });
 });

@@ -112,6 +112,7 @@ async function stage() {
     }
     const detail = await api.get(`/staff/imports/${batchId.value}`)
     rows.value = detail.data.rows.data
+    step.value = 4
   } catch {
     toast.error('Gagal memproses berkas.')
   } finally {
@@ -262,28 +263,37 @@ function cancel() {
         </div>
       </section>
 
-      <!-- Step 3: Stage + Preview -->
+      <!-- Step 3: Stage -->
       <section
         v-else-if="step === 3"
         class="space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
       >
         <h2 class="text-lg font-semibold text-slate-800">Langkah 3: Validasi &amp; Pratinjau</h2>
-
-        <div v-if="!counts" class="space-y-3">
-          <p class="text-sm text-slate-500">
-            Jalankan validasi untuk memeriksa berkas sebelum disimpan.
-          </p>
+        <p class="text-sm text-slate-500">
+          Jalankan validasi untuk memeriksa berkas sebelum disimpan.
+        </p>
+        <div class="flex justify-between">
+          <AppButton variant="secondary" @click="step = 2">Kembali</AppButton>
           <AppButton
             variant="primary"
             data-test="stage-btn"
+            :disabled="staging"
             :loading="staging"
             @click="stage"
           >
             Jalankan Validasi
           </AppButton>
         </div>
+      </section>
 
-        <template v-else>
+      <!-- Step 4: Preview + Commit -->
+      <section
+        v-else-if="step === 4"
+        class="space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
+      >
+        <h2 class="text-lg font-semibold text-slate-800">Langkah 4: Tinjau &amp; Selesaikan</h2>
+
+        <template v-if="counts">
           <div class="grid grid-cols-3 gap-3">
             <div class="rounded-lg border border-slate-200 bg-slate-50 p-4">
               <p class="text-xs text-slate-500">Total Baris</p>
@@ -319,42 +329,11 @@ function cancel() {
             </template>
           </DataTable>
 
-          <div v-if="counts && counts.error_rows > 0" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <div v-if="counts.error_rows > 0" class="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
             Terdapat {{ counts.error_rows }} baris bermasalah. Perbaiki berkas CSV dan unggah ulang sebelum menyimpan.
           </div>
-
-          <div class="flex justify-between">
-            <AppButton variant="secondary" @click="step = 2">Kembali</AppButton>
-            <div class="flex items-center gap-2">
-              <AppButton variant="secondary" data-test="to-commit-btn" @click="step = 4">
-                Tinjau &amp; Selesaikan
-              </AppButton>
-              <AppButton
-                variant="primary"
-                data-test="commit-btn"
-                :disabled="!canCommit"
-                :loading="committing"
-                @click="commit"
-              >
-                Simpan Impor
-              </AppButton>
-            </div>
-          </div>
         </template>
-      </section>
 
-      <!-- Step 4: Commit (detail review) -->
-      <section
-        v-else-if="step === 4"
-        class="space-y-4 rounded-lg border border-slate-200 bg-white p-6 shadow-sm"
-      >
-        <h2 class="text-lg font-semibold text-slate-800">Langkah 4: Selesaikan Impor</h2>
-        <p v-if="counts" class="text-sm text-slate-600">
-          {{ counts.ok_rows }} baris valid dari {{ counts.total_rows }} akan disimpan.
-          <span v-if="counts.error_rows > 0" class="text-red-600">
-            Perbaiki {{ counts.error_rows }} baris bermasalah terlebih dahulu sebelum menyimpan.
-          </span>
-        </p>
         <div class="flex justify-between">
           <AppButton variant="secondary" @click="step = 3">Kembali</AppButton>
           <AppButton

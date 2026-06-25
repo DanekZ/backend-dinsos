@@ -7,6 +7,11 @@ vi.mock('@/lib/api', () => ({
   api: { get: vi.fn(), post: vi.fn() },
 }))
 
+const toastError = vi.fn()
+vi.mock('@/composables/useToast', () => ({
+  useToast: () => ({ error: toastError, success: vi.fn() }),
+}))
+
 import { api } from '@/lib/api'
 
 const RoleGateStub = { name: 'RoleGate', template: '<div><slot /></div>' }
@@ -57,6 +62,7 @@ function factory(router: ReturnType<typeof makeRouter>) {
 describe('ImportsListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    toastError.mockReset()
   })
 
   it('memuat dan menampilkan daftar batch impor', async () => {
@@ -100,5 +106,13 @@ describe('ImportsListView', () => {
     const wrapper = factory(router)
     await flushPromises()
     expect(wrapper.text()).toContain('Belum ada riwayat impor')
+  })
+
+  it('menampilkan toast error saat gagal memuat data', async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('Network Error'))
+    const router = makeRouter()
+    factory(router)
+    await flushPromises()
+    expect(toastError).toHaveBeenCalledWith('Gagal memuat data impor.')
   })
 })

@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { api } from '@/lib/api'
+import { useToast } from '@/composables/useToast'
 import AppButton from '@/components/ui/AppButton.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
@@ -19,6 +20,7 @@ interface ImportBatch {
 }
 
 const router = useRouter()
+const toast = useToast()
 const batches = ref<ImportBatch[]>([])
 const loading = ref(false)
 
@@ -43,6 +45,8 @@ async function load() {
   try {
     const { data } = await api.get('/staff/imports', { params: { per_page: 25 } })
     batches.value = data.data
+  } catch {
+    toast.error('Gagal memuat data impor.')
   } finally {
     loading.value = false
   }

@@ -63,7 +63,7 @@ describe('AuditView', () => {
               <table><tbody>
                 <tr v-for="(row, i) in rows" :key="i" class="data-row">
                   <td v-for="col in columns" :key="col.key">
-                    <slot :name="'cell-' + col.key" :row="row">{{ row[col.key] }}</slot>
+                    {{ col.format ? col.format(row[col.key], row) : row[col.key] }}
                   </td>
                   <td><slot name="actions" :row="row" /></td>
                 </tr>
@@ -85,9 +85,17 @@ describe('AuditView', () => {
     await flushPromises()
     expect(mockedGet).toHaveBeenCalledWith('/staff/audit', { params: { page: 1 } })
     expect(wrapper.findAll('.data-row')).toHaveLength(2)
+    // actor_sub rendered raw (no format callback)
     expect(wrapper.text()).toContain('sub-zeta-001')
-    expect(wrapper.text()).toContain('Wilayah/KK') // entity label for household
-    expect(wrapper.text()).toContain('Ubah') // action label for update
+    // entity format callback: 'household' -> 'Wilayah/KK'
+    expect(wrapper.text()).toContain('Wilayah/KK')
+    // action format callback: 'update' -> 'Ubah'
+    expect(wrapper.text()).toContain('Ubah')
+    // action format callback: 'create' -> 'Tambah'
+    expect(wrapper.text()).toContain('Tambah')
+    // created_at format callback: ISO timestamp -> formatted date (not raw ISO string)
+    expect(wrapper.text()).not.toContain('2026-06-20T08:15:00.000000Z')
+    expect(wrapper.text()).toContain('2026') // year appears in formatted date
   })
 
   it('applies the entity filter and refetches with the param', async () => {

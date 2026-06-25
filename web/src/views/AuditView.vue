@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { api } from '@/lib/api'
-import { tanggal } from '@/lib/format'
+import { waktuLengkap, actionLabel, entityLabel } from '@/lib/format'
 import DataTable from '@/components/ui/DataTable.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 
@@ -27,56 +27,6 @@ interface AuditMeta {
   per_page: number
 }
 
-const entityLabels: Record<string, string> = {
-  household: 'Wilayah/KK',
-  individual: 'Individu',
-  bansos_program: 'Program Bansos',
-  bansos_disbursement: 'Penyaluran Bansos',
-  user: 'Pengguna',
-  import_batch: 'Batch Impor',
-}
-
-const actionLabels: Record<string, string> = {
-  create: 'Tambah',
-  update: 'Ubah',
-  delete: 'Hapus',
-  login: 'Masuk',
-  logout: 'Keluar',
-  import: 'Impor',
-  commit: 'Commit',
-}
-
-function entityLabel(value: string): string {
-  return entityLabels[value] ?? value
-}
-
-function actionLabel(value: string): string {
-  return actionLabels[value] ?? value
-}
-
-function actionBadgeClass(value: string): string {
-  switch (value) {
-    case 'create':
-      return 'bg-green-50 text-green-700 ring-green-600/20'
-    case 'update':
-      return 'bg-amber-50 text-amber-700 ring-amber-600/20'
-    case 'delete':
-      return 'bg-red-50 text-red-700 ring-red-600/20'
-    default:
-      return 'bg-slate-100 text-slate-600 ring-slate-500/20'
-  }
-}
-
-function waktu(value: string): string {
-  const d = new Date(value)
-  const jam = d.toLocaleTimeString('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-  return `${tanggal(value)} ${jam}`
-}
-
 function prettyJson(value: unknown): string {
   if (value === null || value === undefined) return '—'
   try {
@@ -87,10 +37,10 @@ function prettyJson(value: unknown): string {
 }
 
 const columns = [
-  { key: 'created_at', label: 'Waktu' },
+  { key: 'created_at', label: 'Waktu', format: (v: string) => waktuLengkap(v) },
   { key: 'actor_sub', label: 'Aktor' },
-  { key: 'action', label: 'Aksi' },
-  { key: 'entity', label: 'Entitas' },
+  { key: 'action', label: 'Aksi', format: (v: string) => actionLabel(v) },
+  { key: 'entity', label: 'Entitas', format: (v: string) => entityLabel(v) },
   { key: 'entity_id', label: 'ID Entitas' },
 ]
 
@@ -237,44 +187,6 @@ onMounted(() => fetchAudit(1))
         :loading="loading"
         empty-text="Belum ada catatan audit."
       >
-        <template #cell-created_at="{ row }">
-          <span class="text-sm tabular-nums text-slate-700">
-            {{ waktu(row.created_at) }}
-          </span>
-        </template>
-
-        <template #cell-actor_sub="{ row }">
-          <div class="flex flex-col">
-            <span class="text-sm font-medium text-slate-800">
-              {{ row.actor_sub }}
-            </span>
-            <span v-if="row.actor_nik" class="text-xs text-slate-400">
-              NIK {{ row.actor_nik }}
-            </span>
-          </div>
-        </template>
-
-        <template #cell-action="{ row }">
-          <span
-            class="inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset"
-            :class="actionBadgeClass(row.action)"
-          >
-            {{ actionLabel(row.action) }}
-          </span>
-        </template>
-
-        <template #cell-entity="{ row }">
-          <span class="text-sm text-slate-700">
-            {{ entityLabel(row.entity) }}
-          </span>
-        </template>
-
-        <template #cell-entity_id="{ row }">
-          <span class="text-sm tabular-nums text-slate-600">
-            {{ row.entity_id ?? '—' }}
-          </span>
-        </template>
-
         <template #actions="{ row }">
           <div>
             <button

@@ -88,3 +88,46 @@ export function disabilityTingkatLabel(key: string): string {
 export function statusLabelOf(key: string): string {
   return statusLabel[key] ?? key
 }
+
+const waktuFmt = new Intl.DateTimeFormat('id-ID', {
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+})
+
+/** Format an ISO timestamp as "dd MMM yyyy HH:mm", e.g. "20 Jun 2026 08:15". Empty/invalid -> "-". */
+export function waktuLengkap(d: string | Date | null | undefined): string {
+  if (d === null || d === undefined || d === '') return '-'
+  const date = d instanceof Date ? d : new Date(d)
+  if (Number.isNaN(date.getTime())) return '-'
+  return `${tanggal(date)} ${waktuFmt.format(date)}`
+}
+
+const actionLabelMap: Record<string, string> = {
+  create: 'Tambah',
+  update: 'Ubah',
+  delete: 'Hapus',
+  login: 'Masuk',
+  logout: 'Keluar',
+  import: 'Impor',
+  commit: 'Commit',
+}
+
+/** Map an audit action key to its Bahasa Indonesia label. Returns key if unknown. */
+export function actionLabel(key: string): string {
+  return actionLabelMap[key] ?? key
+}
+
+const entityLabelMap: Record<string, string> = {
+  household: 'Wilayah/KK',
+  individual: 'Individu',
+  bansos_program: 'Program Bansos',
+  bansos_disbursement: 'Penyaluran Bansos',
+  user: 'Pengguna',
+  import_batch: 'Batch Impor',
+}
+
+/** Map an audit entity key to its Bahasa Indonesia label. Returns key if unknown. */
+export function entityLabel(key: string): string {
+  return entityLabelMap[key] ?? key
+}

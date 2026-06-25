@@ -130,8 +130,15 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: 'import',
-        name: 'import',
+        name: 'imports',
+        component: () => import('@/views/imports/ImportsListView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator', 'viewer'] },
+      },
+      {
+        path: 'import/wizard',
+        name: 'import-wizard',
         component: () => import('@/views/imports/ImportWizardView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
       },
       {
         path: 'audit',

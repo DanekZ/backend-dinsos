@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Public\PublicController;
+use App\Http\Controllers\Staff\AuditController;
 use App\Http\Controllers\Staff\BansosDisbursementController;
 use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
@@ -98,4 +99,8 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
         Route::post('imports/{batch}/stage', [ImportController::class, 'stage']);
         Route::post('imports/{batch}/commit', [ImportController::class, 'commit']);
     });
+
+    // Audit log viewer — admin only.
+    Route::get('audit', [AuditController::class, 'index'])
+        ->middleware('role:admin');
 });

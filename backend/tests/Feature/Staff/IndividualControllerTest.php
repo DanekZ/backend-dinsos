@@ -186,6 +186,15 @@ it('updates an individual and syncs disabilities', function () {
         'action' => 'individual.update',
         'entity_id' => $ind->id,
     ]);
+
+    // audit before_json must NOT contain plaintext nik
+    $audit = AuditLog::where('action', 'individual.update')
+        ->where('entity_id', $ind->id)
+        ->firstOrFail();
+
+    $beforeJson = json_encode($audit->before_json);
+    expect($beforeJson)->not->toContain('6474010101010002');
+    expect($beforeJson)->toContain('nik_hash');
 });
 
 it('filters the index by is_difabel', function () {

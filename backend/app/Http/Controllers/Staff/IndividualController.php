@@ -9,6 +9,7 @@ use App\Http\Resources\Staff\StaffIndividualResource;
 use App\Models\Individual;
 use App\Support\Audit\AuditLogger;
 use App\Support\Pii\NikHasher;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
@@ -56,21 +57,30 @@ class IndividualController extends Controller
 
         $this->assertNikUnique($data['nik']);
 
-        $individual = DB::transaction(function () use ($data) {
-            $individual = Individual::create([
-                'nik'               => $data['nik'],
-                'nama'              => $data['nama'],
-                'tgl_lahir'         => $data['tgl_lahir'],
-                'jenis_kelamin'     => $data['jenis_kelamin'],
-                'household_id'      => $data['household_id'],
-                'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
-                'is_difabel'        => $data['is_difabel'] ?? false,
-            ]);
+        try {
+            $individual = DB::transaction(function () use ($data) {
+                $individual = Individual::create([
+                    'nik'               => $data['nik'],
+                    'nama'              => $data['nama'],
+                    'tgl_lahir'         => $data['tgl_lahir'],
+                    'jenis_kelamin'     => $data['jenis_kelamin'],
+                    'household_id'      => $data['household_id'],
+                    'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
+                    'is_difabel'        => $data['is_difabel'] ?? false,
+                ]);
 
-            $this->syncDisabilities($individual, $data['disabilities'] ?? []);
+                $this->syncDisabilities($individual, $data['disabilities'] ?? []);
 
-            return $individual;
-        });
+                return $individual;
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23505' || str_contains((string) $e->getMessage(), 'individuals_nik_hash_unique')) {
+                throw ValidationException::withMessages([
+                    'nik' => ['NIK sudah terdaftar.'],
+                ]);
+            }
+            throw $e;
+        }
 
         $individual->load(['household.kelurahan', 'disabilities']);
 
@@ -89,22 +99,31 @@ class IndividualController extends Controller
 
         $before = $this->auditSnapshot($individual);
 
-        DB::transaction(function () use ($individual, $data) {
-            $individual->update([
-                'nik'               => $data['nik'],
-                'nama'              => $data['nama'],
-                'tgl_lahir'         => $data['tgl_lahir'],
-                'jenis_kelamin'     => $data['jenis_kelamin'],
-                'household_id'      => $data['household_id'],
-                'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
-                'is_difabel'        => $data['is_difabel'] ?? false,
-            ]);
+        try {
+            DB::transaction(function () use ($individual, $data) {
+                $individual->update([
+                    'nik'               => $data['nik'],
+                    'nama'              => $data['nama'],
+                    'tgl_lahir'         => $data['tgl_lahir'],
+                    'jenis_kelamin'     => $data['jenis_kelamin'],
+                    'household_id'      => $data['household_id'],
+                    'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
+                    'is_difabel'        => $data['is_difabel'] ?? false,
+                ]);
 
-            if (array_key_exists('disabilities', $data)) {
-                $individual->disabilities()->delete();
-                $this->syncDisabilities($individual, $data['disabilities']);
+                if (array_key_exists('disabilities', $data)) {
+                    $individual->disabilities()->delete();
+                    $this->syncDisabilities($individual, $data['disabilities']);
+                }
+            });
+        } catch (QueryException $e) {
+            if ($e->getCode() === '23505' || str_contains((string) $e->getMessage(), 'individuals_nik_hash_unique')) {
+                throw ValidationException::withMessages([
+                    'nik' => ['NIK sudah terdaftar.'],
+                ]);
             }
-        });
+            throw $e;
+        }
 
         $individual->refresh()->load(['household.kelurahan', 'disabilities']);
 

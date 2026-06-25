@@ -1,19 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount, flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
+import { ref } from 'vue'
 import DisbursementsListView from '../DisbursementsListView.vue'
 
 const fetchListMock = vi.fn()
-const itemsRef = { value: [] as any[] }
-const metaRef = { value: null as any }
-const loadingRef = { value: false }
+const itemsRef = ref([] as any[])
+const metaRef = ref(null as any)
+const loadingRef = ref(false)
 
 vi.mock('@/composables/useCrud', () => ({
   useCrud: () => ({
     items: itemsRef,
     meta: metaRef,
     loading: loadingRef,
-    errors: { value: {} },
+    errors: ref({}),
     fetchList: fetchListMock,
     find: vi.fn(),
     create: vi.fn(),

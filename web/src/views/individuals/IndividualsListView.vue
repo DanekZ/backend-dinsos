@@ -161,7 +161,7 @@ onMounted(() => {
             <RoleGate :roles="['admin', 'operator']">
               <AppButton variant="ghost" @click="goEdit(row.id)">Ubah</AppButton>
             </RoleGate>
-            <RoleGate :roles="['admin']">
+            <RoleGate :roles="['admin', 'operator']">
               <AppButton variant="danger" @click="onDelete(row)">Hapus</AppButton>
             </RoleGate>
           </div>

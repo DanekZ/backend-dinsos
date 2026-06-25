@@ -2,12 +2,14 @@
 import { onMounted, reactive, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useCrud } from '@/composables/useCrud'
+import { useToast } from '@/composables/useToast'
 import { jenisBansosLabel, sumberDanaLabel } from '@/lib/format'
 import FormField from '@/components/ui/FormField.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 
 const route = useRoute()
 const router = useRouter()
+const toast = useToast()
 const { errors, find, create, update } = useCrud('/staff/bansos-programs')
 
 const id = computed(() => (route.params.id ? Number(route.params.id) : null))
@@ -52,7 +54,10 @@ async function onSubmit() {
       ? await update(id.value, payload)
       : await create(payload)
     if (ok) router.push({ name: 'programs' })
-  } catch {
+  } catch (e: any) {
+    if (e?.response?.status !== 422) {
+      toast.error('Terjadi kesalahan saat menyimpan. Coba lagi.')
+    }
     // 422 errors are stored in errors ref by useCrud; display inline
   } finally {
     submitting.value = false

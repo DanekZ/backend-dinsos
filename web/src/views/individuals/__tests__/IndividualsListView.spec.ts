@@ -88,6 +88,14 @@ describe('IndividualsListView', () => {
     expect(wrapper.findAll('.rowx')).toHaveLength(1)
     expect(wrapper.text()).toContain('Tester Satu')
     expect(wrapper.text()).toContain('Difabel')
+    // NIK harus dimask: 6 digit pertama + ****** + 4 digit terakhir
+    expect(wrapper.text()).toContain('990011******5566')
+    expect(wrapper.text()).not.toContain('9900112233445566')
+    // no_kk dari household
+    expect(wrapper.text()).toContain('1122334455667788')
+    // jenis_kelamin harus ditampilkan sebagai label bukan kode
+    expect(wrapper.text()).toContain('Perempuan')
+    expect(wrapper.text()).not.toContain('"P"')
   })
 
   it('memfilter berdasarkan is_difabel saat toggle diaktifkan', async () => {

@@ -16,7 +16,7 @@ const props = withDefaults(
   { loading: false, emptyText: 'Tidak ada data untuk ditampilkan.' },
 )
 
-defineSlots<{ actions(props: { row: any }): any }>()
+defineSlots<{ actions(props: { row: any }): any; empty(): any; [key: string]: any }>()
 
 function alignClass(align?: string) {
   if (align === 'right') return 'text-right'
@@ -70,7 +70,7 @@ function cellValue(col: Column, row: any) {
             :colspan="props.columns.length + ($slots.actions ? 1 : 0)"
             class="px-4 py-12 text-center text-slate-500"
           >
-            {{ props.emptyText }}
+            <slot name="empty">{{ props.emptyText }}</slot>
           </td>
         </tr>
         <tr
@@ -85,7 +85,7 @@ function cellValue(col: Column, row: any) {
             class="px-4 py-3 text-slate-700 tabular-nums"
             :class="alignClass(col.align)"
           >
-            {{ cellValue(col, row) }}
+            <slot :name="`cell-${col.key}`" :row="row" :value="cellValue(col, row)">{{ cellValue(col, row) }}</slot>
           </td>
           <td v-if="$slots.actions" class="px-4 py-3 text-right">
             <slot name="actions" :row="row" />

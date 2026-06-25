@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCrud } from '@/composables/useCrud'
 import { api } from '@/lib/api'
 import { rupiah, tanggal, statusLabel } from '@/lib/format'
 import Pagination from '@/components/ui/Pagination.vue'
 import StatusBadge from '@/components/ui/StatusBadge.vue'
+import DataTable from '@/components/ui/DataTable.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 import RoleGate from '@/components/ui/RoleGate.vue'
 
@@ -15,7 +16,7 @@ interface ProgramOption {
 }
 
 const router = useRouter()
-const crud = useCrud('/staff/bansos-disbursements')
+const { items, meta, loading, fetchList } = useCrud('/staff/bansos-disbursements')
 
 const programs = ref<ProgramOption[]>([])
 const filterProgram = ref('')
@@ -23,22 +24,13 @@ const filterStatus = ref('')
 const filterPeriode = ref('')
 const page = ref(1)
 
-// Handle both real Vue refs (production) and plain-object mocks (tests)
-const rows = computed<any[]>(() => {
-  const v = crud.items
-  return Array.isArray(v) ? v : (v as any)?.value ?? []
-})
-const isLoading = computed<boolean>(() => {
-  const v = crud.loading
-  if (typeof v === 'boolean') return v
-  return Boolean((v as any)?.value)
-})
-const pageMeta = computed(() => {
-  const v = crud.meta
-  if (v === null || v === undefined) return null
-  if ('current_page' in (v as any)) return v as any
-  return (v as any)?.value ?? null
-})
+const columns = [
+  { key: 'program', label: 'Program' },
+  { key: 'periode', label: 'Periode' },
+  { key: 'nominal', label: 'Nominal', align: 'right' as const },
+  { key: 'status', label: 'Status' },
+  { key: 'tanggal_salur', label: 'Tanggal Salur' },
+]
 
 const statusOptions = [
   { value: 'disalurkan', label: statusLabel['disalurkan'] },
@@ -56,7 +48,7 @@ function buildParams() {
 }
 
 async function load() {
-  await crud.fetchList(buildParams())
+  await fetchList(buildParams())
 }
 
 async function loadPrograms() {
@@ -142,60 +134,32 @@ onMounted(() => {
     </div>
 
     <!-- Table -->
-    <div class="overflow-x-auto rounded-lg border border-slate-200 bg-white shadow-sm">
-      <table class="min-w-full divide-y divide-slate-200 text-sm">
-        <thead class="bg-slate-50">
-          <tr>
-            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Program</th>
-            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Periode</th>
-            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Nominal</th>
-            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Status</th>
-            <th class="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">Tanggal Salur</th>
-            <th class="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">Aksi</th>
-          </tr>
-        </thead>
-        <tbody class="divide-y divide-slate-100">
-          <tr v-if="isLoading" data-test="table-loading">
-            <td colspan="6" class="px-4 py-10 text-center text-slate-500">Memuat data…</td>
-          </tr>
-          <tr v-else-if="rows.length === 0">
-            <td colspan="6" class="px-4 py-12 text-center text-slate-500">
-              Belum ada data penyaluran bansos.
-            </td>
-          </tr>
-          <tr
-            v-else
-            v-for="row in rows"
-            :key="row.id"
-            class="transition-colors hover:bg-slate-50"
+    <DataTable :columns="columns" :rows="items" :loading="loading">
+      <template #cell-program="{ row }">
+        {{ row.program?.nama ?? '-' }}
+      </template>
+      <template #cell-nominal="{ row }">
+        {{ rupiah(row.nominal) }}
+      </template>
+      <template #cell-status="{ row }">
+        <StatusBadge :status="row.status" data-test="status-badge" />
+      </template>
+      <template #cell-tanggal_salur="{ row }">
+        {{ row.tanggal_salur ? tanggal(row.tanggal_salur) : '-' }}
+      </template>
+      <template #actions="{ row }">
+        <RoleGate :roles="['admin', 'operator']">
+          <button
+            type="button"
+            class="rounded-md px-2 py-1 text-sm font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
+            @click="router.push({ name: 'disbursements.edit', params: { id: row.id } })"
           >
-            <td class="px-4 py-3 text-slate-700">{{ row.program?.nama ?? '-' }}</td>
-            <td class="px-4 py-3 tabular-nums text-slate-700">{{ row.periode }}</td>
-            <td class="px-4 py-3 text-right tabular-nums text-slate-800">
-              {{ rupiah(row.nominal) }}
-            </td>
-            <td class="px-4 py-3">
-              <StatusBadge :status="row.status" data-test="status-badge" />
-            </td>
-            <td class="px-4 py-3 tabular-nums text-slate-700">
-              {{ row.tanggal_salur ? tanggal(row.tanggal_salur) : '-' }}
-            </td>
-            <td class="px-4 py-3 text-right">
-              <RoleGate :roles="['admin', 'operator']">
-                <button
-                  type="button"
-                  class="rounded-md px-2 py-1 text-sm font-medium text-teal-700 hover:bg-teal-50 focus:outline-none focus:ring-2 focus:ring-teal-600/30"
-                  @click="router.push({ name: 'disbursements.edit', params: { id: row.id } })"
-                >
-                  Ubah
-                </button>
-              </RoleGate>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+            Ubah
+          </button>
+        </RoleGate>
+      </template>
+    </DataTable>
 
-    <Pagination v-if="pageMeta" :meta="pageMeta" class="mt-4" @change="goToPage" />
+    <Pagination v-if="meta" :meta="meta" class="mt-4" @change="goToPage" />
   </div>
 </template>

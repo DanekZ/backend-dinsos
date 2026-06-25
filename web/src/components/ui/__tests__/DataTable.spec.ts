@@ -45,4 +45,34 @@ describe('DataTable', () => {
     })
     expect(wrapper.find('button.act').exists()).toBe(true)
   })
+
+  it('merender slot cell-<key> jika disediakan, menggantikan nilai default', () => {
+    const rows = [{ nama: 'Asli', desil: 5, dana: 999 }]
+    const wrapper = mount(DataTable, {
+      props: { columns, rows },
+      slots: { 'cell-nama': '<span class="custom-cell">Diubah</span>' },
+    })
+    expect(wrapper.find('span.custom-cell').exists()).toBe(true)
+    expect(wrapper.find('span.custom-cell').text()).toBe('Diubah')
+  })
+
+  it('slot cell-<key> menerima row dan value sebagai props scoped', () => {
+    const rows = [{ nama: 'Scoped Test', desil: 3, dana: 500 }]
+    const wrapper = mount(DataTable, {
+      props: { columns, rows },
+      slots: {
+        'cell-desil': `<template #cell-desil="{ row, value }"><span class="scoped">{{ row.nama }}-{{ value }}</span></template>`,
+      },
+    })
+    expect(wrapper.find('span.scoped').text()).toBe('Scoped Test-3')
+  })
+
+  it('merender slot empty jika disediakan saat rows kosong', () => {
+    const wrapper = mount(DataTable, {
+      props: { columns, rows: [] },
+      slots: { empty: '<span class="custom-empty">Data kosong kustom</span>' },
+    })
+    expect(wrapper.find('span.custom-empty').exists()).toBe(true)
+    expect(wrapper.find('span.custom-empty').text()).toBe('Data kosong kustom')
+  })
 })

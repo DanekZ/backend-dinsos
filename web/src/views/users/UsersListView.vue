@@ -5,7 +5,6 @@ import { useCrud } from '@/composables/useCrud'
 import { useAuthStore } from '@/stores/auth'
 import { useToast } from '@/composables/useToast'
 import { roleLabel } from '@/lib/format'
-import AppLayout from '@/layouts/AppLayout.vue'
 import DataTable from '@/components/ui/DataTable.vue'
 import Pagination from '@/components/ui/Pagination.vue'
 import AppButton from '@/components/ui/AppButton.vue'
@@ -26,7 +25,6 @@ const auth = useAuthStore()
 const toast = useToast()
 const { items, meta, loading, fetchList, remove } = useCrud('/staff/users')
 
-// Use computed to handle both real Vue refs (auto-unwrapped) and plain-object mocks
 const rows = computed(() => (items as any).value ?? items)
 const isLoading = computed(() => (loading as any).value ?? loading)
 const currentMeta = computed(() => (meta as any).value ?? meta)
@@ -84,7 +82,7 @@ onMounted(() => load())
 </script>
 
 <template>
-  <AppLayout>
+  <div>
     <div class="flex items-center justify-between mb-6">
       <div>
         <h1 class="text-xl font-semibold text-slate-800">Manajemen Pengguna</h1>
@@ -100,31 +98,33 @@ onMounted(() => load())
     <div class="bg-white border border-slate-200 rounded-lg shadow-sm">
       <DataTable :columns="columns" :rows="rows" :loading="isLoading">
         <template #actions="{ row }">
-          <div class="flex items-center justify-end gap-2">
-            <button
-              type="button"
-              class="text-sm font-medium text-teal-700 hover:text-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded px-1"
-              :data-test="`edit-${row.id}`"
-              @click="goEdit(row.id)"
-            >
-              Ubah
-            </button>
-            <button
-              type="button"
-              class="text-sm font-medium rounded px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-              :class="
-                isSelf(row)
-                  ? 'text-slate-300 cursor-not-allowed'
-                  : 'text-red-600 hover:text-red-700'
-              "
-              :disabled="isSelf(row)"
-              :title="isSelf(row) ? 'Anda tidak dapat menghapus akun sendiri' : 'Hapus pengguna'"
-              :data-test="`delete-${row.id}`"
-              @click="onDelete(row)"
-            >
-              Hapus
-            </button>
-          </div>
+          <RoleGate :roles="['admin']">
+            <div class="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                class="text-sm font-medium text-teal-700 hover:text-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded px-1"
+                :data-test="`edit-${row.id}`"
+                @click="goEdit(row.id)"
+              >
+                Ubah
+              </button>
+              <button
+                type="button"
+                class="text-sm font-medium rounded px-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                :class="
+                  isSelf(row)
+                    ? 'text-slate-300 cursor-not-allowed'
+                    : 'text-red-600 hover:text-red-700'
+                "
+                :disabled="isSelf(row)"
+                :title="isSelf(row) ? 'Anda tidak dapat menghapus akun sendiri' : 'Hapus pengguna'"
+                :data-test="`delete-${row.id}`"
+                @click="onDelete(row)"
+              >
+                Hapus
+              </button>
+            </div>
+          </RoleGate>
         </template>
       </DataTable>
 
@@ -132,5 +132,5 @@ onMounted(() => load())
         <Pagination :meta="currentMeta" @change="load" />
       </div>
     </div>
-  </AppLayout>
+  </div>
 </template>

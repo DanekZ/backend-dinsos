@@ -5,7 +5,6 @@ import { useCrud } from '@/composables/useCrud'
 import { useToast } from '@/composables/useToast'
 import { api } from '@/lib/api'
 import { roleLabel } from '@/lib/format'
-import AppLayout from '@/layouts/AppLayout.vue'
 import FormField from '@/components/ui/FormField.vue'
 import AppButton from '@/components/ui/AppButton.vue'
 
@@ -115,7 +114,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <AppLayout>
+  <div>
     <div class="mb-6">
       <h1 class="text-xl font-semibold text-slate-800">
         {{ isEdit ? 'Ubah Pengguna' : 'Tambah Pengguna' }}
@@ -218,5 +217,5 @@ onMounted(async () => {
         </AppButton>
       </div>
     </form>
-  </AppLayout>
+  </div>
 </template>

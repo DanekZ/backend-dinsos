@@ -24,7 +24,7 @@ Route::prefix('auth')->group(function () {
     Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
 
     // SSO Authorization Code + PKCE flow — no auth required (starts the login).
-    Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect');
+    Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect')->middleware('throttle:30,1');
 });
 
 Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {

@@ -33,7 +33,7 @@ class SsoClient
     public function authorizeUrl(array $opts): string
     {
         foreach (['state', 'nonce', 'code_challenge'] as $required) {
-            if (empty($opts[$required])) {
+            if (! isset($opts[$required]) || $opts[$required] === '') {
                 throw new InvalidArgumentException("Missing required option [{$required}] for authorizeUrl.");
             }
         }

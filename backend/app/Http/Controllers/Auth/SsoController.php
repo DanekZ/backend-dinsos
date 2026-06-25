@@ -10,7 +10,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Str;
 
 class SsoController extends Controller
 {
@@ -34,8 +33,8 @@ class SsoController extends Controller
     public function redirect(Request $request): RedirectResponse|JsonResponse
     {
         $verifier = $this->sso->generateCodeVerifier();
-        $state = Str::random(40);
-        $nonce = Str::random(40);
+        $state = bin2hex(random_bytes(20));
+        $nonce = bin2hex(random_bytes(20));
 
         Cache::put(
             "sso:flow:{$state}",

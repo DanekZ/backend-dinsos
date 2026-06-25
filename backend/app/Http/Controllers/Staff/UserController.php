@@ -10,13 +10,14 @@ use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
 class UserController extends Controller
 {
     public function index(Request $request): AnonymousResourceCollection
     {
-        $perPage = min((int) ($request->query('per_page', 15)), 100);
+        $perPage = max(1, min((int) $request->query('per_page', 15), 100));
 
         return StaffUserResource::collection(
             User::query()->orderBy('id')->paginate($perPage)
@@ -85,7 +86,7 @@ class UserController extends Controller
         return new StaffUserResource($user);
     }
 
-    public function destroy(Request $request, User $user): JsonResponse
+    public function destroy(Request $request, User $user): JsonResponse|Response
     {
         if ($request->user()->id === $user->id) {
             return response()->json([
@@ -100,7 +101,7 @@ class UserController extends Controller
 
         AuditLogger::record('user.delete', 'users', $id, $before, []);
 
-        return response()->json(null, 204);
+        return response()->noContent();
     }
 
     /**

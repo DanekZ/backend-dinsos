@@ -201,6 +201,39 @@ it('lets admin delete another user and records an audit entry', function () {
     expect($log)->not->toBeNull();
 });
 
+it('update keeps own email without triggering a unique validation error', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $target = User::factory()->create([
+        'role' => UserRole::operator,
+        'email' => 'target@dinsos.test',
+        'aktif' => true,
+    ]);
+
+    actingAs($admin, 'sanctum');
+
+    $response = putJson("/api/staff/users/{$target->id}", [
+        'email' => 'target@dinsos.test', // unchanged — must not fire unique 422
+        'aktif' => false,
+    ]);
+
+    $response->assertOk();
+    $response->assertJsonPath('data.aktif', false);
+});
+
+it('forbids viewers from the entire users resource', function () {
+    $viewer = User::factory()->create(['role' => UserRole::viewer]);
+    $target = User::factory()->create(['role' => UserRole::operator]);
+
+    actingAs($viewer, 'sanctum');
+
+    getJson('/api/staff/users')->assertForbidden();
+    postJson('/api/staff/users', [
+        'nama' => 'X',
+        'email' => 'x@dinsos.test',
+        'role' => 'operator',
+    ])->assertForbidden();
+});
+
 it('forbids an admin from deleting their own account with a Bahasa message', function () {
     $admin = User::factory()->create(['role' => UserRole::admin]);
 

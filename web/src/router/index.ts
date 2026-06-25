@@ -94,8 +94,21 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: 'disbursements',
-        name: 'disbursements',
+        name: 'disbursements.list',
         component: () => import('@/views/disbursements/DisbursementsListView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator', 'viewer'] },
+      },
+      {
+        path: 'disbursements/baru',
+        name: 'disbursements.create',
+        component: () => import('@/views/disbursements/DisbursementFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
+      },
+      {
+        path: 'disbursements/:id/edit',
+        name: 'disbursements.edit',
+        component: () => import('@/views/disbursements/DisbursementFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
       },
       {
         path: 'users',

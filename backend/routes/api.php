@@ -30,6 +30,12 @@ Route::prefix('auth')->group(function () {
     Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect')->middleware('throttle:30,1');
     Route::get('/sso/callback', [SsoController::class, 'callback'])->name('auth.sso.callback')->middleware('throttle:30,1');
 
+    // SSO logout — revokes current Sanctum token, returns SSO end_session URL.
+    Route::post('/sso/logout', [SsoController::class, 'logout'])->middleware('auth:sanctum');
+
+    // SSO back-channel logout — public, called by SSO server directly.
+    Route::post('/sso/backchannel', [SsoController::class, 'backchannel']);
+
     // NIK + PIN fallback auth.
     Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');
     Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima']);

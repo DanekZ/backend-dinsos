@@ -6,9 +6,11 @@ namespace App\Http\Controllers\Auth;
 
 use App\Enums\UserRole;
 use App\Exceptions\Sso\InvalidIdTokenException;
+use App\Exceptions\Sso\InvalidLogoutTokenException;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Services\Sso\IdTokenValidator;
+use App\Services\Sso\LogoutTokenValidator;
 use App\Services\Sso\SsoClient;
 use App\Services\Sso\UserProvisioner;
 use App\Support\Audit\AuditLogger;
@@ -151,5 +153,99 @@ class SsoController extends Controller
                 'role' => $user->role->value,
             ],
         ], 200);
+    }
+
+    /**
+     * Logout: revoke the caller's current Sanctum token and return the SSO
+     * end_session URL for the SPA to optionally redirect the user to.
+     */
+    public function logout(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $token = $user?->currentAccessToken();
+
+        // Revoke ONLY the current DinSos Sanctum token (this device/session).
+        if ($token !== null && method_exists($token, 'delete')) {
+            $token->delete();
+        }
+
+        // Reset the in-memory auth guard cache so any subsequent check (e.g., in tests
+        // or via middleware on the same kernel instance) re-authenticates from the DB.
+        app('auth')->forgetGuards();
+
+        AuditLogger::record(
+            action: 'auth.sso.logout',
+            entity: User::class,
+            entityId: $user?->getKey(),
+            before: [],
+            after: ['sso_sub' => $user?->sso_sub],
+        );
+
+        $query = array_filter([
+            'client_id'               => config('sso.client_id'),
+            'post_logout_redirect_uri' => config('sso.post_logout_redirect_uri'),
+            'id_token_hint'           => $request->input('id_token_hint'),
+        ], static fn ($v) => $v !== null && $v !== '');
+
+        $logoutUrl = config('sso.endpoints.logout') . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+
+        return response()->json([
+            'message'      => 'Berhasil keluar.',
+            'sso_logout_url' => $logoutUrl,
+        ]);
+    }
+
+    /**
+     * Back-channel logout receiver: receive an OIDC logout_token from the SSO,
+     * validate it fully, and revoke all Sanctum tokens for the matching user.
+     * Public endpoint — no auth middleware.
+     */
+    public function backchannel(Request $request, LogoutTokenValidator $validator): JsonResponse
+    {
+        $logoutToken = (string) $request->input('logout_token', '');
+
+        if ($logoutToken === '') {
+            return response()->json([
+                'message' => 'logout_token wajib diisi.',
+                'errors'  => ['logout_token' => ['logout_token wajib diisi.']],
+            ], 400);
+        }
+
+        try {
+            $claims = $validator->validate($logoutToken);
+        } catch (InvalidLogoutTokenException $e) {
+            // Generic — do not leak validation details to caller. Spec: 400 on invalid token.
+            AuditLogger::record(
+                action: 'auth.sso.backchannel.rejected',
+                entity: User::class,
+                entityId: null,
+                before: [],
+                after: ['reason' => $e->getMessage()],
+            );
+
+            return response()->json([
+                'message' => 'logout_token tidak valid.',
+                'errors'  => ['logout_token' => ['logout_token tidak valid.']],
+            ], 400);
+        }
+
+        $sub = (string) $claims['sub'];
+
+        // Best-effort: revoke ALL DinSos Sanctum tokens for this subject.
+        $user = User::query()->where('sso_sub', $sub)->first();
+        if ($user !== null) {
+            $user->tokens()->delete();
+
+            AuditLogger::record(
+                action: 'auth.sso.backchannel.logout',
+                entity: User::class,
+                entityId: $user->getKey(),
+                before: [],
+                after: ['sso_sub' => $sub],
+            );
+        }
+
+        // 200 even when unknown subject (no-op) per back-channel logout guidance.
+        return response()->json(['message' => 'OK']);
     }
 }

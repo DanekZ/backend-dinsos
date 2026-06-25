@@ -3,9 +3,11 @@
 namespace App\Http\Requests\Staff;
 
 use App\Enums\DisbursementStatus;
+use App\Models\BansosDisbursement;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
+use Illuminate\Validation\Validator;
 
 class UpdateBansosDisbursementRequest extends FormRequest
 {
@@ -29,6 +31,34 @@ class UpdateBansosDisbursementRequest extends FormRequest
             'tanggal_salur' => ['sometimes', 'nullable', 'date'],
             'metode' => ['sometimes', 'nullable', 'string', 'max:50'],
         ];
+    }
+
+    /**
+     * Add an after-hook that ensures ≥1 of individual_id/household_id remains non-null
+     * after applying the requested changes to the current persisted model values.
+     */
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $v) {
+            /** @var BansosDisbursement $disbursement */
+            $disbursement = $this->route('disbursement');
+
+            // Effective value = request value if key present, else current persisted value.
+            $effectiveIndividualId = $this->has('individual_id')
+                ? $this->input('individual_id')
+                : $disbursement->individual_id;
+
+            $effectiveHouseholdId = $this->has('household_id')
+                ? $this->input('household_id')
+                : $disbursement->household_id;
+
+            if ($effectiveIndividualId === null && $effectiveHouseholdId === null) {
+                $v->errors()->add(
+                    'individual_id',
+                    'Minimal satu dari penerima individu atau keluarga harus diisi.'
+                );
+            }
+        });
     }
 
     /**

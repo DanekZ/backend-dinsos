@@ -52,6 +52,11 @@ it('creates a disbursement linked to a program and individual', function () {
     $row = BansosDisbursement::first();
     expect($row->nominal)->toBe(5000000000)
         ->and($row->status)->toBe(DisbursementStatus::Disalurkan);
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'disbursement.create',
+        'entity' => 'BansosDisbursement',
+    ]);
 });
 
 it('rejects when neither individual_id nor household_id is provided', function () {
@@ -154,6 +159,12 @@ it('updates a disbursement status', function () {
         ->assertJsonPath('data.status', 'disalurkan');
 
     expect($disbursement->fresh()->status)->toBe(DisbursementStatus::Disalurkan);
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'disbursement.update',
+        'entity' => 'BansosDisbursement',
+        'entity_id' => $disbursement->id,
+    ]);
 });
 
 it('deletes a disbursement and writes an audit log', function () {
@@ -210,4 +221,48 @@ it('forbids a viewer from updating or deleting a disbursement', function () {
 
 it('requires authentication for the disbursements index', function () {
     getJson('/api/staff/disbursements')->assertStatus(401);
+});
+
+it('rejects update that clears both individual_id and household_id', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $program = BansosProgram::factory()->create();
+    $individual = makeDisbursementIndividual();
+    $disbursement = BansosDisbursement::factory()->create([
+        'program_id' => $program->id,
+        'individual_id' => $individual->id,
+        'household_id' => null,
+    ]);
+
+    $response = actingAs($admin, 'sanctum')->putJson(
+        '/api/staff/disbursements/' . $disbursement->id,
+        ['individual_id' => null, 'household_id' => null]
+    );
+
+    $response->assertStatus(422)
+        ->assertJsonValidationErrors(['individual_id']);
+});
+
+it('accepts update that sets household_id while nulling individual_id', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $program = BansosProgram::factory()->create();
+    $individual = makeDisbursementIndividual();
+    $kecamatan = Kecamatan::factory()->create();
+    $kelurahan = Kelurahan::factory()->create(['kecamatan_id' => $kecamatan->id]);
+    $household = Household::factory()->create(['kelurahan_id' => $kelurahan->id]);
+    $disbursement = BansosDisbursement::factory()->create([
+        'program_id' => $program->id,
+        'individual_id' => $individual->id,
+        'household_id' => null,
+    ]);
+
+    $response = actingAs($admin, 'sanctum')->putJson(
+        '/api/staff/disbursements/' . $disbursement->id,
+        ['individual_id' => null, 'household_id' => $household->id]
+    );
+
+    $response->assertOk()
+        ->assertJsonPath('data.household_id', $household->id);
+
+    expect($disbursement->fresh()->individual_id)->toBeNull()
+        ->and($disbursement->fresh()->household_id)->toBe($household->id);
 });

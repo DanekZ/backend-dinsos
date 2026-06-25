@@ -34,7 +34,7 @@ class BansosDisbursementController extends Controller
             $query->where('individual_id', $request->integer('individual_id'));
         }
 
-        $perPage = min((int) $request->input('per_page', 25), 100);
+        $perPage = max(1, min((int) $request->input('per_page', 25), 100));
         $disbursements = $query->orderByDesc('id')->paginate($perPage);
 
         return StaffDisbursementResource::collection($disbursements);

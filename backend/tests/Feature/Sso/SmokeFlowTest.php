@@ -5,9 +5,13 @@ use App\Models\RecipientLink;
 use App\Models\User;
 use Firebase\JWT\JWT;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 uses(RefreshDatabase::class);
+
+// Isolate the shared 'sso:jwks' cache so a prior test's faked JWKS cannot bleed in.
+beforeEach(fn () => Cache::flush());
 
 /**
  * Generate an EC P-256 (ES256) keypair and the matching JWK for the JWKS.

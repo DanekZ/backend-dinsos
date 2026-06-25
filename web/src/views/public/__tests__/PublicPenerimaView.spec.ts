@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { nextTick } from 'vue'
 import { mount, flushPromises } from '@vue/test-utils'
 import PublicPenerimaView from '../PublicPenerimaView.vue'
 
@@ -134,5 +135,22 @@ describe('PublicPenerimaView', () => {
     const wrapper = mountView()
     await flushPromises()
     expect(wrapper.text()).toContain('Belum ada data penerima untuk filter ini.')
+  })
+
+  it('shows the loading indicator while the request is in flight', async () => {
+    // Return a never-resolving promise so the loading state stays active
+    let resolveGet!: (v: unknown) => void
+    mockedGet.mockReturnValueOnce(new Promise((resolve) => { resolveGet = resolve }))
+
+    const wrapper = mountView()
+    // Wait for Vue to commit the initial render (loading = true set in onMounted → load())
+    await nextTick()
+    // Before the promise resolves, the loading row must be visible
+    expect(wrapper.find('[data-test="table-loading"]').exists()).toBe(true)
+
+    // Resolve to avoid dangling promise / teardown warnings
+    resolveGet(makePage())
+    await flushPromises()
+    expect(wrapper.find('[data-test="table-loading"]').exists()).toBe(false)
   })
 })

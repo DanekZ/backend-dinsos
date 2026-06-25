@@ -38,9 +38,9 @@ const meta = ref<Meta>({
 })
 
 const page = ref(1)
+// TODO: public kelurahan filter needs a public kelurahan-list endpoint (future)
 const filters = reactive({
   jenis: '',
-  kelurahan_id: '',
   periode: '',
 })
 
@@ -56,13 +56,12 @@ const columns = [
 const jenisOptions = Object.entries(jenisBansosLabel).map(([value, label]) => ({ value, label }))
 
 const hasActiveFilters = computed(
-  () => !!(filters.jenis || filters.kelurahan_id || filters.periode),
+  () => !!(filters.jenis || filters.periode),
 )
 
 function buildParams() {
   const params: Record<string, unknown> = { page: page.value }
   if (filters.jenis) params.jenis = filters.jenis
-  if (filters.kelurahan_id) params.kelurahan_id = filters.kelurahan_id
   if (filters.periode) params.periode = filters.periode
   return params
 }
@@ -94,7 +93,6 @@ function onPageChange(next: number) {
 
 function resetFilters() {
   filters.jenis = ''
-  filters.kelurahan_id = ''
   filters.periode = ''
 }
 

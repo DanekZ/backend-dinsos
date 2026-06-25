@@ -32,6 +32,9 @@ pest()->extend(TestCase::class)
     ->in('Unit/Sso');
 
 pest()->extend(TestCase::class)
+    ->in('Unit/Config');
+
+pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Unit/PinCredentialTest.php');
 

@@ -40,8 +40,21 @@ export const routes: RouteRecordRaw[] = [
       },
       {
         path: 'households',
-        name: 'households',
+        name: 'households.list',
         component: () => import('@/views/households/HouseholdsListView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator', 'viewer'] },
+      },
+      {
+        path: 'households/baru',
+        name: 'households.create',
+        component: () => import('@/views/households/HouseholdFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
+      },
+      {
+        path: 'households/:id/edit',
+        name: 'households.edit',
+        component: () => import('@/views/households/HouseholdFormView.vue'),
+        meta: { requiresAuth: true, roles: ['admin', 'operator'] },
       },
       {
         path: 'individuals',

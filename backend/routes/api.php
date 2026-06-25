@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Public\PublicController;
+use App\Http\Controllers\Staff\BansosDisbursementController;
 use App\Http\Controllers\Staff\BansosProgramController;
 use App\Http\Controllers\Staff\HouseholdController;
 use App\Http\Controllers\Staff\WilayahController;
@@ -62,5 +63,15 @@ Route::prefix('staff')->middleware('auth:sanctum')->group(function (): void {
         Route::post('bansos-programs', [BansosProgramController::class, 'store']);
         Route::put('bansos-programs/{bansosProgram}', [BansosProgramController::class, 'update']);
         Route::delete('bansos-programs/{bansosProgram}', [BansosProgramController::class, 'destroy']);
+    });
+
+    // Bansos Disbursements CRUD — read: any authenticated role; write: admin + operator.
+    Route::get('disbursements', [BansosDisbursementController::class, 'index']);
+    Route::get('disbursements/{disbursement}', [BansosDisbursementController::class, 'show']);
+
+    Route::middleware('role:admin,operator')->group(function () {
+        Route::post('disbursements', [BansosDisbursementController::class, 'store']);
+        Route::put('disbursements/{disbursement}', [BansosDisbursementController::class, 'update']);
+        Route::delete('disbursements/{disbursement}', [BansosDisbursementController::class, 'destroy']);
     });
 });

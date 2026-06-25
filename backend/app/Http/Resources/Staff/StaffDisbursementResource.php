@@ -2,9 +2,13 @@
 
 namespace App\Http\Resources\Staff;
 
+use App\Models\BansosDisbursement;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
+/**
+ * @mixin BansosDisbursement
+ */
 class StaffDisbursementResource extends JsonResource
 {
     /**
@@ -14,6 +18,7 @@ class StaffDisbursementResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'program_id' => $this->program_id,
             'program' => $this->program === null ? null : [
                 'id' => $this->program->id,
                 'nama' => $this->program->nama,
@@ -23,8 +28,11 @@ class StaffDisbursementResource extends JsonResource
             'periode' => $this->periode,
             'nominal' => (int) $this->nominal,
             'status' => $this->status->value,
-            'tanggal_salur' => $this->tanggal_salur,
+            'tanggal_salur' => optional($this->tanggal_salur)->toDateString(),
             'metode' => $this->metode,
+            'source_import_id' => $this->source_import_id,
+            'created_at' => optional($this->created_at)->toIso8601String(),
+            'updated_at' => optional($this->updated_at)->toIso8601String(),
         ];
     }
 }

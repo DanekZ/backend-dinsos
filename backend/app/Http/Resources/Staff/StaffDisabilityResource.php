@@ -14,8 +14,8 @@ class StaffDisabilityResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'jenis' => $this->jenis->value,
-            'tingkat' => $this->tingkat->value,
+            'jenis' => $this->jenis?->value,
+            'tingkat' => $this->tingkat?->value,
             'keterangan' => $this->keterangan,
         ];
     }

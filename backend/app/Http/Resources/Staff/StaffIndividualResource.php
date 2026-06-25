@@ -23,7 +23,9 @@ class StaffIndividualResource extends JsonResource
             'household' => $this->household === null ? null : [
                 'id' => $this->household->id,
                 'no_kk' => $this->household->no_kk,
-                'kelurahan' => optional($this->household->kelurahan)->nama,
+                'kelurahan' => $this->household->relationLoaded('kelurahan') && $this->household->kelurahan
+                    ? ['id' => $this->household->kelurahan->id, 'nama' => $this->household->kelurahan->nama]
+                    : null,
             ],
             'disabilities' => StaffDisabilityResource::collection($this->whenLoaded('disabilities')),
             'source_import_id' => $this->source_import_id,

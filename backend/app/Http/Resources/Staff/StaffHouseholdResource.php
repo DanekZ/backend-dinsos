@@ -19,9 +19,6 @@ class StaffHouseholdResource extends JsonResource
             'kelurahan' => $this->whenLoaded('kelurahan', fn () => [
                 'id' => $this->kelurahan->id,
                 'nama' => $this->kelurahan->nama,
-            ], $this->kelurahan_id === null ? null : [
-                'id' => $this->kelurahan_id,
-                'nama' => optional($this->kelurahan)->nama,
             ]),
             'desil' => $this->desil,
             'source_import_id' => $this->source_import_id,

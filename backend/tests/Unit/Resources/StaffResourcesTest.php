@@ -21,6 +21,7 @@ use App\Models\Kelurahan;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 uses(RefreshDatabase::class);
 
@@ -95,8 +96,8 @@ it('StaffIndividualResource exposes decrypted nik plus nested household and disa
         ->and($data['household'])->toMatchArray([
             'id' => $individual->household_id,
             'no_kk' => '6474010101010001',
-            'kelurahan' => 'Guntung',
         ])
+        ->and($data['household']['kelurahan'])->toMatchArray(['nama' => 'Guntung'])
         ->and($data['disabilities'])->toHaveCount(1)
         ->and($data['disabilities'][0]->toArray(Request::create('/')))->toMatchArray([
             'jenis' => 'netra',
@@ -188,4 +189,24 @@ it('StaffUserResource exposes role value but NEVER password', function () {
         ->and($data)->not->toHaveKey('password')
         ->and($data)->not->toHaveKey('remember_token')
         ->and(json_encode($data))->not->toContain('password');
+});
+
+it('StaffHouseholdResource emits no kelurahan queries when relation is not eager-loaded', function () {
+    $individual = staffTestMakeIndividualWithDisability();
+    // Reload household WITHOUT eager-loading kelurahan
+    $household = Household::find($individual->household_id);
+
+    $kelurahanQueryCount = 0;
+    DB::listen(function ($query) use (&$kelurahanQueryCount) {
+        if (str_contains(strtolower($query->sql), 'kelurahan')) {
+            $kelurahanQueryCount++;
+        }
+    });
+
+    // Use resolve() so MissingValue keys are filtered out of the final array
+    $data = (new StaffHouseholdResource($household))->resolve(Request::create('/'));
+
+    // kelurahan key must be absent (omitted by whenLoaded) — no lazy queries fired
+    expect($kelurahanQueryCount)->toBe(0)
+        ->and(array_key_exists('kelurahan', $data))->toBeFalse();
 });

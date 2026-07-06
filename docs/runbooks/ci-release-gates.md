@@ -10,7 +10,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 - Menjalankan `php artisan dinsos:capacity:check` dari CI.
 - Menjalankan smoke API publik staging bila flag eksplisit aktif; untuk push `main`, smoke publik berjalan di workflow deploy setelah container restart.
 - Deploy web staging ke Cloudflare Pages bila opt-in aktif.
-- Deploy Laravel API staging ke VPS bila workflow manual dijalankan atau `DINSOS_DEPLOY_API_STAGING=true`.
+- Deploy Laravel API staging lewat self-hosted runner `dinsos-staging` bila workflow manual dijalankan atau `DINSOS_DEPLOY_API_STAGING=true`.
 - Tidak menganggap `dinsos:deployment:smoke` sebagai URL-only CI check; command itu harus berjalan di runtime API.
 - Menahan rilis ketika bukti PDP, hardening, SSO, atau secret belum final.
 - Tidak menyimpan nilai secret di repo.
@@ -37,8 +37,6 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 | `DINSOS_CAPTCHA_SECRET` | Admin captcha |
 | `SSO_CLIENT_SECRET` | Admin SSO |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare staging owner |
-| `STAGING_SSH_PRIVATE_KEY` | Infra/staging owner |
-| `STAGING_SSH_KNOWN_HOSTS` | Infra/staging owner |
 
 ## Variables
 
@@ -54,9 +52,6 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare staging owner |
 | `CLOUDFLARE_PAGES_PROJECT` | Cloudflare staging owner |
 | `CLOUDFLARE_PAGES_BRANCH` | Cloudflare staging owner |
-| `STAGING_SSH_HOST` | Infra/staging owner |
-| `STAGING_SSH_PORT` | Infra/staging owner |
-| `STAGING_SSH_USER` | Infra/staging owner |
 | `DINSOS_STAGING_REPO_PATH` | Infra/staging owner |
 | `DINSOS_STAGING_STORAGE_DISK` | Infra/staging owner |
 | `APP_URL` | Infra owner |
@@ -181,6 +176,6 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 
 - GitHub environment final untuk staging/prod.
 - Cloudflare Pages project + API token staging.
-- SSH key deploy khusus untuk VPS staging, bukan password user.
+- Self-hosted runner repo-scoped di VPS staging dengan label `dinsos-staging`.
 - Owner tiap variable/secret.
 - Lokasi arsip privat untuk evidence.

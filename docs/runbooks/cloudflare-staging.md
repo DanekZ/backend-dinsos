@@ -6,7 +6,7 @@ Status: draft operasional. Jangan isi token, secret, URL private, atau bukti men
 
 - Web Vue deploy ke Cloudflare Pages via GitHub Actions + Wrangler Direct Upload.
 - Laravel API tetap container origin sendiri, lalu diproxy Cloudflare.
-- API staging dapat di-deploy ke VPS lewat workflow `Deploy API Staging`.
+- API staging di-deploy oleh self-hosted GitHub runner `dinsos-staging` di VPS.
 - Cloudflare R2 dipakai untuk import/laporan setelah credentials staging final.
 - 10K RPS hanya boleh diklaim untuk endpoint publik agregat yang cache-safe setelah Phase09 evidence hijau.
 
@@ -17,8 +17,6 @@ Secrets:
 | Secret | Isi |
 |---|---|
 | `CLOUDFLARE_API_TOKEN` | Token Cloudflare untuk deploy Pages |
-| `STAGING_SSH_PRIVATE_KEY` | Private key deploy khusus VPS |
-| `STAGING_SSH_KNOWN_HOSTS` | Output host key VPS yang dipin |
 | `AWS_ACCESS_KEY_ID` | R2 access key untuk release gate, bila gate prod diaktifkan |
 | `AWS_SECRET_ACCESS_KEY` | R2 secret key untuk release gate, bila gate prod diaktifkan |
 
@@ -39,9 +37,6 @@ Variables:
 | `AWS_DEFAULT_REGION` | `auto` untuk R2 |
 | `AWS_BUCKET` | Nama bucket R2 staging/prod |
 | `AWS_ENDPOINT` | Endpoint R2 account, tanpa secret |
-| `STAGING_SSH_HOST` | Host/IP VPS staging |
-| `STAGING_SSH_PORT` | Port SSH, default `22` |
-| `STAGING_SSH_USER` | User deploy tanpa password di CI |
 
 ## Status staging saat ini
 
@@ -62,9 +57,9 @@ Sebelum menyalakan CI deploy otomatis, rotate token Cloudflare yang pernah terli
    Direct Upload project tidak bisa langsung diubah ke Git integration; buat project baru bila strategi deploy berubah.
 2. Buat API token Cloudflare dengan akses edit Pages untuk account staging.
 3. Isi GitHub secret/variables di environment staging.
-4. Buat SSH key deploy khusus, pasang public key di VPS, simpan private key di GitHub secret.
+4. Daftarkan self-hosted runner repo-scoped di VPS dengan label `dinsos-staging`.
 5. Siapkan `backend/.env` di VPS; jangan ikut rsync dari repo.
-6. Jalankan workflow `Deploy API Staging`; workflow sync file, `docker compose`, migrate, cache, restart, dan runtime smoke.
+6. Jalankan workflow `Deploy API Staging`; workflow build/push GHCR, rsync lokal, `docker compose`, migrate, cache, restart, dan runtime smoke.
 7. Set `DINSOS_STAGING_API_BASE_URL` ke host API public HTTPS + `/api`; workflow web menolak nilai non-HTTPS atau tanpa `/api`.
 8. Push ke `main`; workflow menjalankan test web, build, lalu `wrangler pages deploy`.
 9. Buka URL Pages staging dan refresh route selain `/`; `_redirects` harus mengarah ke `index.html`.
@@ -87,6 +82,6 @@ php artisan dinsos:deployment:smoke --base-url="$DINSOS_STAGING_BASE_URL" --stor
 ## Tidak boleh
 
 - Jangan deploy Laravel ke Pages; Pages hanya static web.
-- Jangan pakai password SSH di GitHub Actions; pakai deploy key.
+- Jangan pakai password SSH di GitHub Actions; deploy API berjalan lewat self-hosted runner repo-scoped.
 - Jangan cache `/api/public/penerima`, auth, staff, warga, import, atau endpoint PII.
 - Jangan commit `.env`, API token, account secret, cookie, log smoke mentah, atau URL dengan token query.

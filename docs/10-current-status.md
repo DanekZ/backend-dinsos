@@ -1,6 +1,6 @@
 # 10 - Current Status (YOU ARE HERE)
 
-> Referensi status definitif per **2026-06-30**. Baca ini dulu sebelum fase apa pun.
+> Referensi status definitif per **2026-07-07**. Baca ini dulu sebelum fase apa pun.
 
 ## Ringkasan
 
@@ -44,11 +44,11 @@ Backend + web inti sudah selesai dan teruji lokal. Public portal + area warga su
 - API stabilization hardening tambahan tersedia: auth matrix + full route guard inventory staff/penerima/public/admin, OpenAPI `$ref` resolvable lintas format, runtime response contract public/staff utama, audit coverage aksi sensitif (staff login, PIN login, import, export/report, detail PII, perubahan data), import integrity retry/committed no-op/partial-failure, dan TDD command gate dikunci test dokumentasi.
 - Phase09 performance/capacity gate tersedia: Octane + FrankenPHP runtime, OPcache runtime, `pcntl`/`SIGINT` guard, worker recycle cap, Docker boot smoke lokal+CI, Redis local compose healthcheck, PgBouncer mode `transaction`, public aggregate cache/header + OpenAPI cache contract + TTL positif/ordering, endpoint inventory sync + forbidden cache smoke no-store/private + aggregate exception no-store + cookie-free cached response + app-wide writer confinement, Cloudflare exact allowlist guard, DB hot-path indexes untuk agregat/public list/cek-status/data-right/audit/import, import stage batch insert, import commit chunking + batch >500 row, error report import tanpa raw source PII/exception raw, k6 public cached script dengan guard HTTPS non-local/non-private/reserved IPv4/IPv6/non-placeholder + edge-hit/`CF-Ray`/cookie-free/check/p95/error-rate threshold, threshold cached p95/origin p95/error-rate final, dan `php artisan dinsos:capacity:check` termasuk no-cookie evidence. Klaim 10K RPS tetap hanya valid untuk public cached traffic setelah evidence final diisi.
 - Cloudflare Pages staging deploy workflow tersedia dan opt-in via `DINSOS_DEPLOY_CLOUDFLARE_STAGING=true`; Vue SPA memakai `DINSOS_STAGING_API_BASE_URL` saat build dan `_redirects` untuk refresh route di Pages.
-- API staging deploy workflow ke VPS tersedia via `Deploy API Staging`; wajib SSH key, pinned known_hosts, `backend/.env` di server, dan runtime smoke inside container.
+- API staging deploy workflow ke VPS tersedia via `Deploy API Staging`; memakai self-hosted runner `dinsos-staging`, wajib `backend/.env` di server, dan runtime smoke inside container.
 - Cloudflare Pages staging direct upload sudah hidup di `staging.dinsos-bontang-staging.pages.dev`; redeploy terakhir 2026-07-06 15:44 WITA sukses dengan security headers + route refresh 200 dan bundle memakai `https://api-staging-dinsos.timeh.my.id/api`.
-- API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id`; workflow `Deploy API Staging` dari `main` hijau dan runtime smoke staging termasuk storage `s3` hijau pada 2026-07-06 WITA. Belum dianggap production-ready sampai evidence Phase03/capacity dan release gates final diisi.
+- API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id`; smoke manual termasuk storage `s3` hijau pada 2026-07-06 WITA. Latest hosted-runner deploy gagal SSH timeout, jadi workflow dipindah ke self-hosted runner dan perlu run hijau terbaru. Belum dianggap production-ready sampai evidence Phase03/capacity dan release gates final diisi.
 - Deploy API staging sekarang hard-fail bila service `api`, `queue`, atau `scheduler` tidak running setelah `docker compose up`.
-- Deploy API staging sekarang build/push backend image ke GHCR dan VPS pull image SHA tag; mode build lokal tetap tersedia untuk compose manual.
+- Deploy API staging sekarang build/push backend image ke GHCR dan self-hosted runner VPS pull image SHA tag; mode build lokal tetap tersedia untuk compose manual.
 - Deployment readiness gate tersedia: `php artisan dinsos:deployment:check` untuk bukti container boot, runtime smoke, queue worker, scheduler, staging URL HTTPS publik, R2, dan capacity gate 10K sebelum staging/prod.
 - Deployment runtime smoke tersedia: `php artisan dinsos:deployment:smoke --base-url=<url>` untuk `/up`, DB, queue, scheduler, dan storage sintetis; output dikunci `scope=current_app_runtime`.
 - Evidence reference guard tersedia: release/deployment/PDP/hardening evidence menolak URL, log/prosa paste, token/secret/password/API key inline, dan angka 16 digit (NIK/No.KK plaintext).

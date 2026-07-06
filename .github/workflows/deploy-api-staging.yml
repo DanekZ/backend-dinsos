@@ -66,7 +66,7 @@ jobs:
 
   deploy:
     needs: verify
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, dinsos-staging]
     environment: staging
     if: >-
       github.ref == 'refs/heads/main' &&
@@ -79,11 +79,6 @@ jobs:
       DINSOS_STAGING_STORAGE_DISK: ${{ vars.DINSOS_STAGING_STORAGE_DISK || 'local' }}
       GHCR_TOKEN: ${{ github.token }}
       GHCR_USERNAME: ${{ github.actor }}
-      STAGING_SSH_HOST: ${{ vars.STAGING_SSH_HOST }}
-      STAGING_SSH_PORT: ${{ vars.STAGING_SSH_PORT || '22' }}
-      STAGING_SSH_USER: ${{ vars.STAGING_SSH_USER }}
-      STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
-      STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
     steps:
       - uses: actions/checkout@v4
       - name: Guard staging inputs
@@ -92,13 +87,15 @@ jobs:
           : "${DINSOS_STAGING_REPO_PATH:?Set DINSOS_STAGING_REPO_PATH}"
           : "${GHCR_TOKEN:?Set GitHub token with packages write}"
           : "${GHCR_USERNAME:?Set GHCR_USERNAME}"
-          : "${STAGING_SSH_HOST:?Set STAGING_SSH_HOST}"
-          : "${STAGING_SSH_KNOWN_HOSTS:?Set STAGING_SSH_KNOWN_HOSTS}"
-          : "${STAGING_SSH_PRIVATE_KEY:?Set STAGING_SSH_PRIVATE_KEY}"
-          : "${STAGING_SSH_USER:?Set STAGING_SSH_USER}"
           case "$DINSOS_STAGING_BASE_URL" in https://*) ;; *) exit 1;; esac
           case "$DINSOS_STAGING_REPO_PATH" in /*) ;; *) exit 1;; esac
           case "$DINSOS_STAGING_REPO_PATH" in *[[:space:]]*) exit 1;; esac
+          test "$DINSOS_STAGING_REPO_PATH" != "$GITHUB_WORKSPACE"
+      - name: Guard staging runner
+        run: |
+          docker info >/dev/null
+          command -v rsync >/dev/null
+          test "${RUNNER_ENVIRONMENT:-}" = "self-hosted"
       - name: Prepare backend image ref
         run: |
           image_repo="ghcr.io/${GITHUB_REPOSITORY,,}/backend"
@@ -110,18 +107,10 @@ jobs:
           docker build -t "$DINSOS_BACKEND_IMAGE" -t "$DINSOS_BACKEND_IMAGE_STAGING" backend
           docker push "$DINSOS_BACKEND_IMAGE"
           docker push "$DINSOS_BACKEND_IMAGE_STAGING"
-      - name: Prepare SSH
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > ~/.ssh/staging_key
-          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          chmod 600 ~/.ssh/staging_key ~/.ssh/known_hosts
       - name: Sync release files
         run: |
-          ssh -i ~/.ssh/staging_key -p "$STAGING_SSH_PORT" "$STAGING_SSH_USER@$STAGING_SSH_HOST" \
-            "mkdir -p '$DINSOS_STAGING_REPO_PATH'"
+          mkdir -p "$DINSOS_STAGING_REPO_PATH"
           rsync -az --delete \
-            -e "ssh -i ~/.ssh/staging_key -p $STAGING_SSH_PORT" \
             --exclude ".git/" \
             --exclude ".wrangler/" \
             --exclude "backend/.env" \
@@ -129,25 +118,17 @@ jobs:
             --exclude "backend/vendor/" \
             --exclude "web/dist/" \
             --exclude "web/node_modules/" \
-            ./ "$STAGING_SSH_USER@$STAGING_SSH_HOST:$DINSOS_STAGING_REPO_PATH/"
-      - name: Install remote deploy script
+            ./ "$DINSOS_STAGING_REPO_PATH/"
+      - name: Deploy containers
         run: |
-          ssh -i ~/.ssh/staging_key -p "$STAGING_SSH_PORT" "$STAGING_SSH_USER@$STAGING_SSH_HOST" \
-            "cat > /tmp/dinsos-deploy-api-staging.sh && chmod 700 /tmp/dinsos-deploy-api-staging.sh" <<'REMOTE'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          cd "$1"
-          base_url="$2"
-          storage_disk="$3"
-          public_smoke_max_ms="$4"
-          read -r ghcr_token
+          cd "$DINSOS_STAGING_REPO_PATH"
           : "${DINSOS_BACKEND_IMAGE:?DINSOS_BACKEND_IMAGE is required}"
           : "${GHCR_USERNAME:?GHCR_USERNAME is required}"
-          test -n "$ghcr_token"
-          printf '%s' "$ghcr_token" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USERNAME" --password-stdin >/dev/null
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           test -f backend/.env
           compose="docker compose --env-file backend/.env -f compose.staging.yml"
+          docker image rm "$DINSOS_BACKEND_IMAGE" "$DINSOS_BACKEND_IMAGE_STAGING" >/dev/null 2>&1 || true
           $compose pull api queue scheduler
           $compose up -d --no-build --remove-orphans db redis api queue scheduler
           running_services="$($compose ps --services --filter status=running)"
@@ -163,18 +144,6 @@ jobs:
           $compose exec -T api php artisan config:cache
           $compose exec -T api php artisan view:cache
           $compose restart api queue scheduler
-          $compose exec -T api php artisan dinsos:deployment:smoke --base-url="$base_url" --storage-disk="$storage_disk"
-          $compose exec -T api php artisan dinsos:public-api:smoke --base-url="$base_url" --max-ms="$public_smoke_max_ms"
+          $compose exec -T api php artisan dinsos:deployment:smoke --base-url="$DINSOS_STAGING_BASE_URL" --storage-disk="$DINSOS_STAGING_STORAGE_DISK"
+          $compose exec -T api php artisan dinsos:public-api:smoke --base-url="$DINSOS_STAGING_BASE_URL" --max-ms="$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS"
           $compose ps
-          REMOTE
-      - name: Deploy containers
-        run: |
-          remote_cmd=$(printf \
-            'GHCR_USERNAME=%q DINSOS_BACKEND_IMAGE=%q /tmp/dinsos-deploy-api-staging.sh %q %q %q %q' \
-            "$GHCR_USERNAME" \
-            "$DINSOS_BACKEND_IMAGE" \
-            "$DINSOS_STAGING_REPO_PATH" \
-            "$DINSOS_STAGING_BASE_URL" \
-            "$DINSOS_STAGING_STORAGE_DISK" \
-            "$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS")
-          printf '%s\n' "$GHCR_TOKEN" | ssh -i ~/.ssh/staging_key -p "$STAGING_SSH_PORT" "$STAGING_SSH_USER@$STAGING_SSH_HOST" "$remote_cmd"

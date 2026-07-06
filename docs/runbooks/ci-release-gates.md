@@ -8,7 +8,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 - Menjalankan `php artisan dinsos:deployment:check` dari CI.
 - Menjalankan `php artisan dinsos:go-live:check` dari CI.
 - Menjalankan `php artisan dinsos:capacity:check` dari CI.
-- Menjalankan smoke API publik staging bila flag eksplisit aktif.
+- Menjalankan smoke API publik staging bila flag eksplisit aktif; untuk push `main`, smoke publik berjalan di workflow deploy setelah container restart.
 - Deploy web staging ke Cloudflare Pages bila opt-in aktif.
 - Deploy Laravel API staging ke VPS bila workflow manual dijalankan atau `DINSOS_DEPLOY_API_STAGING=true`.
 - Tidak menganggap `dinsos:deployment:smoke` sebagai URL-only CI check; command itu harus berjalan di runtime API.
@@ -170,7 +170,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 - Output `dinsos:deployment:smoke --base-url=<staging-url>` tanpa blocker setelah deploy staging, dijalankan inside API container/runtime, lalu direferensikan via `DINSOS_RUNTIME_SMOKE_EVIDENCE`.
 - Output `dinsos:prod-config-check` tanpa blocker.
 - Output `dinsos:go-live:check` tanpa blocker.
-- Output staging smoke tanpa 5xx/timeout.
+- Output staging smoke tanpa 5xx/timeout; di push `main`, ambil dari workflow `Deploy API Staging`.
 - Cloudflare Pages deploy run hijau bila `DINSOS_DEPLOY_CLOUDFLARE_STAGING=true`.
 - API staging deploy run hijau dan `dinsos:deployment:smoke` berjalan inside container.
 - Evidence deployment mengikuti `docs/evidence-templates/phase03-deployment.md`.

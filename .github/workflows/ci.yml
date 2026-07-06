@@ -178,7 +178,11 @@ jobs:
           php artisan dinsos:prod-config-check --force
           php artisan dinsos:go-live:check
       - name: Staging public API smoke
-        if: ${{ vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true' }}
+        if: >-
+          ${{
+            vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true' &&
+            (github.event_name != 'push' || github.ref != 'refs/heads/main')
+          }}
         env:
           DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS: ${{ vars.DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS || '1500' }}
         run: php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}" --max-ms="$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS"

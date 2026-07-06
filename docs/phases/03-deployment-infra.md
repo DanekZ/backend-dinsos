@@ -22,7 +22,7 @@
 - Cloudflare Pages project `dinsos-bontang-staging` sudah hidup di `https://staging.dinsos-bontang-staging.pages.dev`; bundle sudah memakai API staging HTTPS.
 - API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id` dengan public aggregate cache header.
 - Runtime smoke staging manual dan workflow `Deploy API Staging` hijau pada 2026-07-06 WITA.
-- CI staging public API smoke diaktifkan via `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true`.
+- CI staging public API smoke diaktifkan via `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true`; push `main` menjalankannya lewat workflow deploy setelah container restart.
 - Backend CI: PHP 8.4, Postgres service, Composer install, migrate fresh seed, Pest.
 - Web CI: Node 24.12.0, `npm ci`, type-check, unit test, build.
 - `backend/Dockerfile` dibuat untuk Laravel API.

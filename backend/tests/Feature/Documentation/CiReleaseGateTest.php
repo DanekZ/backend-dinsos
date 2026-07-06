@@ -39,6 +39,7 @@ it('keeps production readiness gates wired in CI but opt-in', function () {
 it('keeps staging public API smoke explicitly opt-in', function () {
     expect(ciWorkflow())
         ->toContain("vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true'")
+        ->toContain("github.ref != 'refs/heads/main'")
         ->toContain("DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS: \${{ vars.DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS || '1500' }}")
         ->toContain('php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}" --max-ms="$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS"');
 });

@@ -20,6 +20,8 @@ it('keeps API staging deploy SSH-keyed and gated', function () {
         ->toContain('rsync -az --delete')
         ->toContain('docker compose --env-file backend/.env -f compose.staging.yml')
         ->toContain('php artisan dinsos:deployment:smoke')
+        ->toContain('php artisan dinsos:public-api:smoke')
+        ->toContain('DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS')
         ->not->toContain('sshpass')
         ->not->toContain('password:');
 });

@@ -42,12 +42,13 @@ Variables:
 - Pages project: `dinsos-bontang-staging`.
 - Branch deploy: `staging`.
 - Web URL: `https://staging.dinsos-bontang-staging.pages.dev`.
-- Status: static Vue SPA sudah hidup; Laravel API staging HTTPS belum tersedia.
+- Status: static Vue SPA dan Laravel API staging HTTPS sudah hidup; full-stack staging menunggu rebuild Pages dengan API base staging.
 - Deploy terakhir: 2026-07-05 14:03 WITA, preview `https://efb8b084.dinsos-bontang-staging.pages.dev`, alias `https://staging.dinsos-bontang-staging.pages.dev`.
-- Caveat: deploy terakhir masih build dengan API base local (`http://127.0.0.1:8000/api`), jadi login/data API dari Pages belum valid.
+- API URL: `https://api-staging-dinsos.timeh.my.id`.
+- Caveat: deploy Pages terakhir masih build dengan API base local (`http://127.0.0.1:8000/api`), jadi login/data API dari Pages belum valid sampai redeploy dari `main`.
 - Security headers staging didefinisikan di `web/public/_headers`.
 
-Sebelum menyalakan CI deploy otomatis, rotate token Cloudflare yang pernah terlihat di chat/log, isi secret baru di GitHub, lalu set `DINSOS_STAGING_API_BASE_URL` ke Laravel API HTTPS final.
+Sebelum menyalakan CI deploy otomatis, rotate token Cloudflare yang pernah terlihat di chat/log, isi secret baru di GitHub, lalu pastikan `DINSOS_STAGING_API_BASE_URL` mengarah ke Laravel API HTTPS final.
 
 ## Langkah deploy
 

@@ -19,6 +19,8 @@ Secrets:
 | `CLOUDFLARE_API_TOKEN` | Token Cloudflare untuk deploy Pages |
 | `STAGING_SSH_PRIVATE_KEY` | Private key deploy khusus VPS |
 | `STAGING_SSH_KNOWN_HOSTS` | Output host key VPS yang dipin |
+| `AWS_ACCESS_KEY_ID` | R2 access key untuk release gate, bila gate prod diaktifkan |
+| `AWS_SECRET_ACCESS_KEY` | R2 secret key untuk release gate, bila gate prod diaktifkan |
 
 Variables:
 
@@ -33,6 +35,10 @@ Variables:
 | `DINSOS_DEPLOY_API_STAGING` | `true` bila push `main` boleh deploy API staging otomatis |
 | `DINSOS_STAGING_REPO_PATH` | Path repo di VPS, mis. `/home/deploy/dinsos-bontang` |
 | `DINSOS_STAGING_STORAGE_DISK` | Disk smoke staging, default `local` |
+| `DINSOS_IMPORT_DISK` | `s3` setelah R2 staging siap |
+| `AWS_DEFAULT_REGION` | `auto` untuk R2 |
+| `AWS_BUCKET` | Nama bucket R2 staging/prod |
+| `AWS_ENDPOINT` | Endpoint R2 account, tanpa secret |
 | `STAGING_SSH_HOST` | Host/IP VPS staging |
 | `STAGING_SSH_PORT` | Port SSH, default `22` |
 | `STAGING_SSH_USER` | User deploy tanpa password di CI |
@@ -75,7 +81,8 @@ php artisan dinsos:public-api:smoke --base-url="$DINSOS_STAGING_BASE_URL"
 php artisan dinsos:deployment:smoke --base-url="$DINSOS_STAGING_BASE_URL" --storage-disk=s3
 ```
 
-12. Simpan evidence ref privat lalu isi gate Phase03/09.
+12. Setelah R2 siap, set `DINSOS_IMPORT_DISK=s3` di `backend/.env` VPS dan set GitHub var `DINSOS_STAGING_STORAGE_DISK=s3`.
+13. Simpan evidence ref privat lalu isi gate Phase03/09.
 
 ## Tidak boleh
 

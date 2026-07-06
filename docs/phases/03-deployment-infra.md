@@ -9,7 +9,7 @@
 | Backend | Docker, region Indonesia/PDN, queue worker, scheduler | Docker/compose awal + staging workflow tersedia; runtime smoke command tersedia; template evidence tersedia |
 | Web | Vue static build ke Cloudflare Pages | Pages project hidup; CI deploy opt-in; API base staging belum |
 | Mobile | Flutter internal track | Belum, Phase 02 |
-| Storage | Cloudflare R2 untuk import/laporan | Disk config siap; R2 belum |
+| Storage | Cloudflare R2 untuk import/laporan | Disk config + adapter S3 siap; bucket/credentials/evidence R2 belum |
 | CI/CD | GitHub Actions test/build/deploy staging | CI main hijau; Pages deploy + API staging deploy hijau |
 | Environments | dev/staging/prod | Dev + staging awal tersedia; prod belum |
 | Monitoring | uptime/error tracking/audit dashboard | Belum, Phase 04 |
@@ -28,7 +28,7 @@
 - `backend/Dockerfile` dibuat untuk Laravel API.
 - `compose.yml` lokal dan `compose.staging.yml` dibuat untuk API, queue, scheduler, PostgreSQL, Redis.
 - Docker healthcheck memakai Laravel `/up`.
-- Import upload/mapping/error-report memakai `DINSOS_IMPORT_DISK`.
+- Import upload/mapping/error-report memakai `DINSOS_IMPORT_DISK`; adapter `s3` tersedia untuk R2.
 - Deployment readiness gate tersedia: `php artisan dinsos:deployment:check`.
 - Runtime smoke tersedia: `php artisan dinsos:deployment:smoke --base-url=<url>`; jalankan dari runtime API, lihat [`../runbooks/deployment-smoke.md`](../runbooks/deployment-smoke.md).
 - Template evidence deployment tersedia: [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).
@@ -43,7 +43,7 @@
 4. Tentukan Postgres managed vs self-host.
 5. Tentukan registry image.
 6. Pantau staging public API smoke di CI; naikkan threshold hanya bila ada evidence latency normal yang defensible.
-7. Set `DINSOS_IMPORT_DISK=s3` + R2 credentials setelah bucket tersedia.
+7. Set `DINSOS_IMPORT_DISK=s3` + R2 credentials setelah bucket tersedia, lalu ubah `DINSOS_STAGING_STORAGE_DISK=s3`.
 8. Setup secret per environment.
 9. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
 10. Simpan bukti final dengan format [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).

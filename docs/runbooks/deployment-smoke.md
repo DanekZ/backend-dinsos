@@ -28,6 +28,8 @@ docker compose exec api php artisan dinsos:deployment:smoke --base-url=http://12
 
 ## Staging/Prod
 
+`s3` wajib memakai adapter `league/flysystem-aws-s3-v3` dan env `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`.
+
 ```bash
 php artisan dinsos:deployment:smoke --base-url=https://TBD_DINSOS_HOST --storage-disk=s3
 ```

@@ -29,7 +29,7 @@ Backend + web inti sudah selesai dan teruji lokal. Public portal + area warga su
 - Backend size gate menjaga file PHP `app/routes/tests` <=500 LOC dan function `app/routes` <=20 LOC.
 - CI awal: backend Pest + web type-check/test/build + Docker build.
 - Infra lokal awal: `backend/Dockerfile`, `.dockerignore`, `compose.yml`.
-- Import/report storage sudah config-driven via `DINSOS_IMPORT_DISK`; R2 belum terpasang.
+- Import/report storage sudah config-driven via `DINSOS_IMPORT_DISK`; adapter S3/R2 sudah tersedia, credentials/bucket/evidence R2 belum final.
 - Hardening backend awal: app-level rate-limit, structured JSON log redaction, backup/restore preflight, monitoring preflight, WAF preflight, public API smoke dengan content-type/body/schema PII guard, captcha gate server-side, PDF agregat publik/staff tanpa PII + runbook draft.
 - Gate evidence hardening memblokir prod bila referensi bukti monitoring, restore backup, WAF, atau security review masih kosong/`TBD_*`.
 - Template evidence Phase04/Phase06 tersedia di `docs/evidence-templates/`; bukti final tetap harus diisi owner/DinSos di arsip privat.

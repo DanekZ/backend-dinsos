@@ -94,7 +94,9 @@ it('documents deployment smoke runtime scope', function () {
 
     expect($doc)->toContain('current_app_runtime')
         ->toContain('inside API container')
-        ->toContain('Jangan jalankan sebagai URL-only CI check');
+        ->toContain('Jangan jalankan sebagai URL-only CI check')
+        ->toContain('league/flysystem-aws-s3-v3')
+        ->toContain('AWS_ENDPOINT');
 });
 
 it('keeps evidence template fields from requesting raw pii or secrets', function () {

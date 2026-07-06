@@ -1,6 +1,6 @@
 # Phase 03 - Deployment + Infrastructure
 
-> **Memblok rilis: Ya.** Status: CI + deploy staging API/web hijau; R2 + evidence gate final belum hijau.
+> **Memblok rilis: Ya.** Status: CI + deploy staging API/web hijau; R2 staging smoke hijau; evidence gate final belum hijau.
 
 ## Target
 
@@ -9,7 +9,7 @@
 | Backend | Docker, region Indonesia/PDN, queue worker, scheduler | Docker/compose awal + staging workflow tersedia; runtime smoke command tersedia; template evidence tersedia |
 | Web | Vue static build ke Cloudflare Pages | Pages project hidup; CI deploy opt-in; API base staging belum |
 | Mobile | Flutter internal track | Belum, Phase 02 |
-| Storage | Cloudflare R2 untuk import/laporan | Disk config + adapter S3 siap; bucket/credentials/evidence R2 belum |
+| Storage | Cloudflare R2 untuk import/laporan | Bucket/credentials staging terpasang; deploy smoke `s3` hijau; evidence final belum |
 | CI/CD | GitHub Actions test/build/deploy staging | CI main hijau; Pages deploy + API staging deploy hijau |
 | Environments | dev/staging/prod | Dev + staging awal tersedia; prod belum |
 | Monitoring | uptime/error tracking/audit dashboard | Belum, Phase 04 |
@@ -22,6 +22,7 @@
 - Cloudflare Pages project `dinsos-bontang-staging` sudah hidup di `https://staging.dinsos-bontang-staging.pages.dev`; bundle sudah memakai API staging HTTPS.
 - API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id` dengan public aggregate cache header.
 - Runtime smoke staging manual dan workflow `Deploy API Staging` hijau pada 2026-07-06 WITA.
+- R2 staging bucket `dinsos-staging-storage` terpasang dan workflow `Deploy API Staging` run `28792189844` hijau dengan `DINSOS_STAGING_STORAGE_DISK=s3` pada 2026-07-06 20:45 WITA.
 - CI staging public API smoke diaktifkan via `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true`; push `main` menjalankannya lewat workflow deploy setelah container restart.
 - Backend CI: PHP 8.4, Postgres service, Composer install, migrate fresh seed, Pest.
 - Web CI: Node 24.12.0, `npm ci`, type-check, unit test, build.
@@ -43,10 +44,9 @@
 4. Tentukan Postgres managed vs self-host.
 5. Tentukan registry image.
 6. Pantau staging public API smoke di CI; naikkan threshold hanya bila ada evidence latency normal yang defensible.
-7. Set `DINSOS_IMPORT_DISK=s3` + R2 credentials setelah bucket tersedia, lalu ubah `DINSOS_STAGING_STORAGE_DISK=s3`.
-8. Setup secret per environment.
-9. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
-10. Simpan bukti final dengan format [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).
+7. Setup secret per environment production.
+8. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
+9. Simpan bukti final dengan format [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).
 
 ## Definition of Done
 
@@ -64,8 +64,10 @@
 - [x] SPA staging static ter-deploy.
 - [x] SPA staging memanggil API staging.
 - [x] Import/report tidak hardcode disk lokal.
-- [ ] Upload import tersimpan ke R2, bukan disk lokal.
-- [ ] Secret per environment terpasang; tidak ada secret di repo.
+- [x] Storage smoke staging memakai R2, bukan disk lokal.
+- [ ] Upload import end-to-end tersimpan ke R2, bukan disk lokal.
+- [x] Secret staging terpasang; tidak ada secret di repo.
+- [ ] Secret production terpasang; tidak ada secret di repo.
 - [x] API staging hidup di VPS dan diproxy Cloudflare HTTPS.
 - [x] Staging hidup untuk Phase 02/04/07.
 - [ ] `php artisan dinsos:deployment:check` hijau dengan evidence final deployment + capacity.

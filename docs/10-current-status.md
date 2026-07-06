@@ -29,7 +29,7 @@ Backend + web inti sudah selesai dan teruji lokal. Public portal + area warga su
 - Backend size gate menjaga file PHP `app/routes/tests` <=500 LOC dan function `app/routes` <=20 LOC.
 - CI awal: backend Pest + web type-check/test/build + Docker build.
 - Infra lokal awal: `backend/Dockerfile`, `.dockerignore`, `compose.yml`.
-- Import/report storage sudah config-driven via `DINSOS_IMPORT_DISK`; adapter S3/R2 sudah tersedia, credentials/bucket/evidence R2 belum final.
+- Import/report storage sudah config-driven via `DINSOS_IMPORT_DISK`; adapter S3/R2 sudah tersedia, bucket R2 staging `dinsos-staging-storage` terpasang, dan deploy smoke `s3` hijau. Evidence final R2 tetap harus disimpan di arsip privat.
 - Hardening backend awal: app-level rate-limit, structured JSON log redaction, backup/restore preflight, monitoring preflight, WAF preflight, public API smoke dengan content-type/body/schema PII guard, captcha gate server-side, PDF agregat publik/staff tanpa PII + runbook draft.
 - Gate evidence hardening memblokir prod bila referensi bukti monitoring, restore backup, WAF, atau security review masih kosong/`TBD_*`.
 - Template evidence Phase04/Phase06 tersedia di `docs/evidence-templates/`; bukti final tetap harus diisi owner/DinSos di arsip privat.
@@ -45,7 +45,7 @@ Backend + web inti sudah selesai dan teruji lokal. Public portal + area warga su
 - Cloudflare Pages staging deploy workflow tersedia dan opt-in via `DINSOS_DEPLOY_CLOUDFLARE_STAGING=true`; Vue SPA memakai `DINSOS_STAGING_API_BASE_URL` saat build dan `_redirects` untuk refresh route di Pages.
 - API staging deploy workflow ke VPS tersedia via `Deploy API Staging`; wajib SSH key, pinned known_hosts, `backend/.env` di server, dan runtime smoke inside container.
 - Cloudflare Pages staging direct upload sudah hidup di `staging.dinsos-bontang-staging.pages.dev`; redeploy terakhir 2026-07-06 15:44 WITA sukses dengan security headers + route refresh 200 dan bundle memakai `https://api-staging-dinsos.timeh.my.id/api`.
-- API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id`; workflow `Deploy API Staging` dari `main` hijau dan runtime smoke staging hijau pada 2026-07-06 WITA. Belum dianggap production-ready sampai R2/evidence Phase03 dan release gates final diisi.
+- API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id`; workflow `Deploy API Staging` dari `main` hijau dan runtime smoke staging termasuk storage `s3` hijau pada 2026-07-06 WITA. Belum dianggap production-ready sampai evidence Phase03/capacity dan release gates final diisi.
 - Deployment readiness gate tersedia: `php artisan dinsos:deployment:check` untuk bukti container boot, runtime smoke, queue worker, scheduler, staging URL HTTPS publik, R2, dan capacity gate 10K sebelum staging/prod.
 - Deployment runtime smoke tersedia: `php artisan dinsos:deployment:smoke --base-url=<url>` untuk `/up`, DB, queue, scheduler, dan storage sintetis; output dikunci `scope=current_app_runtime`.
 - Evidence reference guard tersedia: release/deployment/PDP/hardening evidence menolak URL, log/prosa paste, token/secret/password/API key inline, dan angka 16 digit (NIK/No.KK plaintext).

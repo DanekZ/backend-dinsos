@@ -19,6 +19,7 @@
 - `.github/workflows/ci.yml` dibuat.
 - Web staging deploy ke Cloudflare Pages tersedia via Wrangler Direct Upload, opt-in `DINSOS_DEPLOY_CLOUDFLARE_STAGING=true`.
 - API staging deploy ke VPS tersedia via workflow `Deploy API Staging`, opt-in `DINSOS_DEPLOY_API_STAGING=true` atau manual dispatch.
+- API staging workflow build/push image backend ke GHCR, lalu VPS pull image immutable SHA tag sebelum restart container.
 - Cloudflare Pages project `dinsos-bontang-staging` sudah hidup di `https://staging.dinsos-bontang-staging.pages.dev`; bundle sudah memakai API staging HTTPS.
 - API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id` dengan public aggregate cache header.
 - Runtime smoke staging manual dan workflow `Deploy API Staging` hijau pada 2026-07-06 WITA.
@@ -44,7 +45,7 @@
 2. Jalankan `php artisan dinsos:deployment:smoke --base-url=<local-or-staging-url>` inside API container/runtime.
 3. Siapkan SSH deploy key dan `backend/.env` di VPS staging.
 4. Tentukan Postgres managed vs self-host.
-5. Tentukan registry image.
+5. Jalankan deploy dari `main` untuk membuktikan VPS pull image GHCR, bukan build lokal.
 6. Pantau staging public API smoke di CI; naikkan threshold hanya bila ada evidence latency normal yang defensible.
 7. Setup secret per environment production.
 8. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
@@ -53,7 +54,7 @@
 ## Definition of Done
 
 - [x] Dockerfile + compose awal tersedia.
-- [ ] Backend jalan di container terverifikasi.
+- [x] Backend jalan di container terverifikasi.
 - [x] GitHub Actions test/build awal tersedia.
 - [x] GitHub Actions deploy API staging tersedia dan opt-in.
 - [x] Deployment readiness gate tersedia.
@@ -64,6 +65,7 @@
 - [x] Runtime smoke hijau di staging secara manual.
 - [x] Runtime smoke hijau di staging via workflow `Deploy API Staging`.
 - [x] Workflow deploy memverifikasi service API, queue worker, dan scheduler running.
+- [x] Workflow deploy API staging build/push image GHCR lalu VPS pull image tanpa build lokal.
 - [x] SPA staging static ter-deploy.
 - [x] SPA staging memanggil API staging.
 - [x] Import/report tidak hardcode disk lokal.
@@ -79,7 +81,7 @@
 
 - Provider hosting container API: VPS Indonesia + Docker dipilih untuk staging awal; production/PDN final masih perlu keputusan.
 - Postgres: managed atau self-host.
-- Registry image: GHCR atau registry lain.
+- Registry image: GHCR dipilih untuk staging; registry production final boleh tetap GHCR atau registry pemerintah/PDN bila diwajibkan.
 - Staging URL final dan lokasi evidence privat untuk container/worker/scheduler/R2.
 - Lokasi evidence privat untuk smoke API dan runtime deploy.
 

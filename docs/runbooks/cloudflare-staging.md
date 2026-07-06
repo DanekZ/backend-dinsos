@@ -46,6 +46,7 @@ Variables:
 - Status: static Vue SPA dan Laravel API staging HTTPS sudah hidup; full-stack staging awal tersedia.
 - Deploy terakhir: 2026-07-06 15:44 WITA, preview `https://ad78f5ab.dinsos-bontang-staging.pages.dev`, alias `https://staging.dinsos-bontang-staging.pages.dev`.
 - API URL: `https://api-staging-dinsos.timeh.my.id`.
+- API deploy: workflow `Deploy API Staging` run `28809947477` hijau lewat runner `bth-staging`.
 - Caveat: R2/evidence release gate belum final, jadi staging belum production-ready.
 - Security headers staging didefinisikan di `web/public/_headers`.
 

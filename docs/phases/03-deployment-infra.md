@@ -1,6 +1,6 @@
 # Phase 03 - Deployment + Infrastructure
 
-> **Memblok rilis: Ya.** Status: staging API/web hidup; API deploy pindah ke self-hosted runner karena hosted runner timeout SSH; evidence gate final belum hijau.
+> **Memblok rilis: Ya.** Status: staging API/web hidup; API deploy self-hosted runner hijau; evidence gate final belum hijau karena capacity/prod controls belum final.
 
 ## Target
 
@@ -10,7 +10,7 @@
 | Web | Vue static build ke Cloudflare Pages | Pages project hidup; CI deploy opt-in; API base staging belum |
 | Mobile | Flutter internal track | Belum, Phase 02 |
 | Storage | Cloudflare R2 untuk import/laporan | Bucket/credentials staging terpasang; deploy smoke `s3` hijau; evidence final belum |
-| CI/CD | GitHub Actions test/build/deploy staging | CI main hijau; Pages deploy hijau; API deploy self-hosted runner perlu run hijau terbaru |
+| CI/CD | GitHub Actions test/build/deploy staging | CI main hijau; Pages deploy hijau; API deploy self-hosted runner hijau |
 | Environments | dev/staging/prod | Dev + staging awal tersedia; prod belum |
 | Monitoring | uptime/error tracking/audit dashboard | Belum, Phase 04 |
 
@@ -22,8 +22,8 @@
 - API staging workflow memakai self-hosted runner `dinsos-staging` di VPS, build/push image backend ke GHCR, lalu compose pull image immutable SHA tag sebelum restart container.
 - Cloudflare Pages project `dinsos-bontang-staging` sudah hidup di `https://staging.dinsos-bontang-staging.pages.dev`; bundle sudah memakai API staging HTTPS.
 - API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id` dengan public aggregate cache header.
-- Runtime smoke staging manual hijau pada 2026-07-06 WITA; workflow self-hosted perlu run hijau terbaru.
-- R2 staging bucket `dinsos-staging-storage` terpasang dan smoke manual `DINSOS_STAGING_STORAGE_DISK=s3` hijau pada 2026-07-06 WITA.
+- Runtime smoke staging manual hijau pada 2026-07-06 WITA; workflow self-hosted `Deploy API Staging` run `28809947477` hijau pada 2026-07-07 01:26 WITA.
+- R2 staging bucket `dinsos-staging-storage` terpasang dan workflow self-hosted `Deploy API Staging` run `28809947477` hijau dengan `DINSOS_STAGING_STORAGE_DISK=s3`.
 - Upload, mapping, dan error report import dikunci test end-to-end agar memakai `DINSOS_IMPORT_DISK` terkonfigurasi, bukan disk lokal.
 - Workflow deploy API staging gagal bila self-hosted runner bukan `dinsos-staging` atau service `api`, `queue`, atau `scheduler` tidak berstatus running setelah `docker compose up`.
 - CI staging public API smoke diaktifkan via `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true`; push `main` menjalankannya lewat workflow deploy setelah container restart.
@@ -43,9 +43,9 @@
 
 1. Nyalakan Docker/Colima lalu verifikasi `docker build` dan `docker compose up`.
 2. Jalankan `php artisan dinsos:deployment:smoke --base-url=<local-or-staging-url>` inside API container/runtime.
-3. Pastikan self-hosted runner `bth-staging` online dan `backend/.env` tersedia di VPS staging.
+3. Jaga self-hosted runner `bth-staging` tetap online dan `backend/.env` tersedia di VPS staging.
 4. Tentukan Postgres managed vs self-host.
-5. Jalankan deploy dari `main` untuk membuktikan self-hosted runner pull image GHCR, bukan build lokal.
+5. Pantau deploy dari `main` untuk memastikan self-hosted runner tetap pull image GHCR, bukan build lokal.
 6. Pantau staging public API smoke di CI; naikkan threshold hanya bila ada evidence latency normal yang defensible.
 7. Setup secret per environment production.
 8. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
@@ -63,9 +63,9 @@
 - [x] Cloudflare Pages staging deploy workflow tersedia dan opt-in.
 - [ ] GitHub Actions hijau sebagai required check di remote.
 - [x] Runtime smoke hijau di staging secara manual.
-- [ ] Runtime smoke hijau di staging via workflow self-hosted `Deploy API Staging`.
+- [x] Runtime smoke hijau di staging via workflow self-hosted `Deploy API Staging`.
 - [x] Workflow deploy memverifikasi service API, queue worker, dan scheduler running.
-- [ ] Workflow deploy API staging build/push image GHCR lalu VPS pull image tanpa build lokal.
+- [x] Workflow deploy API staging build/push image GHCR lalu VPS pull image tanpa build lokal.
 - [x] SPA staging static ter-deploy.
 - [x] SPA staging memanggil API staging.
 - [x] Import/report tidak hardcode disk lokal.

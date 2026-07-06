@@ -179,7 +179,9 @@ jobs:
           php artisan dinsos:go-live:check
       - name: Staging public API smoke
         if: ${{ vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true' }}
-        run: php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}"
+        env:
+          DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS: ${{ vars.DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS || '1500' }}
+        run: php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}" --max-ms="$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS"
       - run: docker build -t dinsos-backend:test backend
         working-directory: .
       - name: Backend image boot smoke

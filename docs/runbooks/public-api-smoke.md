@@ -27,6 +27,7 @@ php artisan dinsos:public-api:smoke --base-url=https://TBD_DINSOS_HOST --request
 ```
 
 Jika `--base-url` kosong, command memakai `APP_URL`.
+CI staging memakai default `DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS=1500` untuk menghindari false negative dari latency GitHub runner ke origin staging.
 
 ## Bukti Minimal
 

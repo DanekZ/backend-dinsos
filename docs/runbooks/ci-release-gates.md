@@ -22,7 +22,8 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 3. Set `DINSOS_RUN_RELEASE_GATES=true`.
 4. Set `DINSOS_STAGING_BASE_URL` hanya setelah staging bisa diakses publik.
 5. Set `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true` hanya untuk run staging smoke.
-6. Jalankan CI; deployment readiness, production readiness, go-live evidence gate, dan staging smoke harus hijau.
+6. Set `DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS` bila ambang default CI `1500` ms tidak cocok dengan evidence latency staging.
+7. Jalankan CI; deployment readiness, production readiness, go-live evidence gate, dan staging smoke harus hijau.
 
 ## Secrets
 
@@ -45,6 +46,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 |---|---|
 | `DINSOS_RUN_RELEASE_GATES` | Release owner |
 | `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE` | Infra/staging owner |
+| `DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS` | Infra/staging owner |
 | `DINSOS_STAGING_BASE_URL` | Infra/staging owner |
 | `DINSOS_STAGING_API_BASE_URL` | Infra/staging owner |
 | `DINSOS_DEPLOY_CLOUDFLARE_STAGING` | Infra/staging owner |

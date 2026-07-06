@@ -39,7 +39,8 @@ it('keeps production readiness gates wired in CI but opt-in', function () {
 it('keeps staging public API smoke explicitly opt-in', function () {
     expect(ciWorkflow())
         ->toContain("vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true'")
-        ->toContain('php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}"');
+        ->toContain("DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS: \${{ vars.DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS || '1500' }}")
+        ->toContain('php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}" --max-ms="$DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS"');
 });
 
 it('keeps Cloudflare Pages staging deploy opt-in', function () {
@@ -80,6 +81,7 @@ it('keeps CI release gate inputs mirrored in env example', function () {
         'CLOUDFLARE_PAGES_PROJECT',
         'DINSOS_DEPLOY_CLOUDFLARE_STAGING',
         'DINSOS_RUN_STAGING_PUBLIC_API_SMOKE',
+        'DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS',
         'DINSOS_RUN_RELEASE_GATES',
         'DINSOS_STAGING_API_BASE_URL',
         'DINSOS_STAGING_BASE_URL',

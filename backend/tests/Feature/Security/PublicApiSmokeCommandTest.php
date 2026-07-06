@@ -26,12 +26,14 @@ it('fails public api smoke when options are invalid', function () {
         '--base-url' => 'not-a-url',
         '--requests' => 0,
         '--max-ms' => 0,
+        '--warmups' => -1,
     ]);
 
     expect($exitCode)->toBe(1)
         ->and(Artisan::output())->toContain('SMOKE_BASE_URL')
         ->toContain('SMOKE_REQUESTS')
-        ->toContain('SMOKE_MAX_MS');
+        ->toContain('SMOKE_MAX_MS')
+        ->toContain('SMOKE_WARMUPS');
 });
 
 it('fails public api smoke when an endpoint is unhealthy', function () {
@@ -106,6 +108,47 @@ it('passes public api smoke for public json endpoints', function () {
     ]);
 
     expect($exitCode)->toBe(0)
-        ->and(Http::recorded())->toHaveCount(8)
+        ->and(Http::recorded())->toHaveCount(12)
         ->and(Artisan::output())->toContain('"ready": true');
+});
+
+it('does not count warmup latency as public api smoke slowness', function () {
+    $seenDashboard = false;
+    Http::fake(function ($request) use (&$seenDashboard) {
+        if (! $seenDashboard && str_contains($request->url(), '/dashboard')) {
+            $seenDashboard = true;
+            usleep(80000);
+        }
+
+        return Http::response(['data' => []], 200);
+    });
+
+    $exitCode = Artisan::call('dinsos:public-api:smoke', [
+        '--base-url' => 'https://dinsos.example.test',
+        '--max-ms' => 50,
+    ]);
+
+    expect($exitCode)->toBe(0)
+        ->and(Artisan::output())->toContain('"ready": true');
+});
+
+it('still validates public api smoke warmup bodies', function () {
+    $seenDashboard = false;
+    Http::fake(function ($request) use (&$seenDashboard) {
+        if (! $seenDashboard && str_contains($request->url(), '/dashboard')) {
+            $seenDashboard = true;
+            return Http::response(['data' => ['nik' => '6474010101900001']], 200);
+        }
+
+        return Http::response(['data' => []], 200);
+    });
+
+    $exitCode = Artisan::call('dinsos:public-api:smoke', [
+        '--base-url' => 'https://dinsos.example.test',
+    ]);
+
+    expect($exitCode)->toBe(1)
+        ->and(Artisan::output())->toContain('/api/public/dashboard:SENSITIVE_BODY')
+        ->not->toContain('6474010101900001')
+        ->not->toContain('nik');
 });

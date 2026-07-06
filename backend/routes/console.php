@@ -124,11 +124,12 @@ Artisan::command('dinsos:waf:check', function () {
     return Command::FAILURE;
 })->purpose('Validasi Cloudflare WAF dan edge rate-limit pra-rilis');
 
-Artisan::command('dinsos:public-api:smoke {--base-url=} {--requests=3} {--max-ms=1000}', function () {
+Artisan::command('dinsos:public-api:smoke {--base-url=} {--requests=3} {--max-ms=1000} {--warmups=1}', function () {
     $report = app(PublicApiSmoke::class)->report(
         (string) ($this->option('base-url') ?: config('app.url')),
         (int) $this->option('requests'),
         (int) $this->option('max-ms'),
+        (int) $this->option('warmups'),
     );
     $this->line(json_encode($report, JSON_PRETTY_PRINT));
 

@@ -9,37 +9,44 @@ class PublicApiSmoke
 {
     private const SENSITIVE_KEY_PARTS = ['nik', 'no_kk', 'alamat', 'token', 'password', 'secret'];
 
-    public function report(string $baseUrl, int $requests, int $maxMs): array
+    public function report(string $baseUrl, int $requests, int $maxMs, int $warmups = 1): array
     {
-        $failures = $this->inputFailures($baseUrl, $requests, $maxMs);
+        $failures = $this->inputFailures($baseUrl, $requests, $maxMs, $warmups);
 
         if ($failures !== []) {
-            return $this->reportPayload(false, $requests, $maxMs, [], $failures);
+            return $this->reportPayload(false, $requests, $maxMs, $warmups, [], $failures);
         }
 
-        $checks = $this->checks($baseUrl, $requests, $maxMs);
+        $checks = $this->checks($baseUrl, $requests, $maxMs, $warmups);
         $failures = array_values(array_filter(array_column($checks, 'failure')));
 
-        return $this->reportPayload($failures === [], $requests, $maxMs, $checks, $failures);
+        return $this->reportPayload($failures === [], $requests, $maxMs, $warmups, $checks, $failures);
     }
 
-    private function checks(string $baseUrl, int $requests, int $maxMs): array
+    private function checks(string $baseUrl, int $requests, int $maxMs, int $warmups): array
     {
         return array_map(
-            fn (string $path) => $this->checkEndpoint($baseUrl, $path, $requests, $maxMs),
+            fn (string $path) => $this->checkEndpoint($baseUrl, $path, $requests, $maxMs, $warmups),
             $this->endpoints()
         );
     }
 
-    private function checkEndpoint(string $baseUrl, string $path, int $requests, int $maxMs): array
+    private function checkEndpoint(string $baseUrl, string $path, int $requests, int $maxMs, int $warmups): array
     {
-        $attempts = [];
+        $warmupAttempts = $this->attempts($baseUrl, $path, $warmups);
+        $attempts = $this->attempts($baseUrl, $path, $requests);
+        $allAttempts = array_merge($warmupAttempts, $attempts);
 
-        for ($i = 0; $i < $requests; $i++) {
-            $attempts[] = $this->request($baseUrl, $path);
+        return $this->endpointPayload($path, $attempts, $this->failure($path, $allAttempts, $attempts, $maxMs));
+    }
+
+    private function attempts(string $baseUrl, string $path, int $count): array
+    {
+        if ($count === 0) {
+            return [];
         }
 
-        return $this->endpointPayload($path, $attempts, $this->failure($path, $attempts, $maxMs));
+        return array_map(fn (int $_) => $this->request($baseUrl, $path), range(1, $count));
     }
 
     private function request(string $baseUrl, string $path): array
@@ -60,25 +67,25 @@ class PublicApiSmoke
         }
     }
 
-    private function failure(string $path, array $attempts, int $maxMs): ?string
+    private function failure(string $path, array $allAttempts, array $measuredAttempts, int $maxMs): ?string
     {
-        if (array_filter($attempts, fn (array $attempt) => $attempt['status'] < 200 || $attempt['status'] >= 300)) {
+        if (array_filter($allAttempts, fn (array $attempt) => $attempt['status'] < 200 || $attempt['status'] >= 300)) {
             return $path.':STATUS';
         }
 
-        if (array_filter($attempts, fn (array $attempt) => ! $attempt['json_content_type'])) {
+        if (array_filter($allAttempts, fn (array $attempt) => ! $attempt['json_content_type'])) {
             return $path.':CONTENT_TYPE';
         }
 
-        if (array_filter($attempts, fn (array $attempt) => $attempt['sensitive_body'])) {
+        if (array_filter($allAttempts, fn (array $attempt) => $attempt['sensitive_body'])) {
             return $path.':SENSITIVE_BODY';
         }
 
-        if (array_filter($attempts, fn (array $attempt) => ! $attempt['valid_body'])) {
+        if (array_filter($allAttempts, fn (array $attempt) => ! $attempt['valid_body'])) {
             return $path.':BODY_CONTRACT';
         }
 
-        return max(array_column($attempts, 'ms')) > $maxMs ? $path.':SLOW' : null;
+        return max(array_column($measuredAttempts, 'ms') ?: [0]) > $maxMs ? $path.':SLOW' : null;
     }
 
     private function endpointPayload(string $path, array $attempts, ?string $failure): array
@@ -91,23 +98,25 @@ class PublicApiSmoke
         ];
     }
 
-    private function reportPayload(bool $ready, int $requests, int $maxMs, array $endpoints, array $failures): array
+    private function reportPayload(bool $ready, int $requests, int $maxMs, int $warmups, array $endpoints, array $failures): array
     {
         return [
             'ready' => $ready,
             'requests' => $requests,
+            'warmups' => $warmups,
             'max_ms' => $maxMs,
             'endpoints' => $endpoints,
             'failures' => $failures,
         ];
     }
 
-    private function inputFailures(string $baseUrl, int $requests, int $maxMs): array
+    private function inputFailures(string $baseUrl, int $requests, int $maxMs, int $warmups): array
     {
         return array_values(array_filter([
             filter_var($baseUrl, FILTER_VALIDATE_URL) === false ? 'SMOKE_BASE_URL' : null,
             $requests < 1 ? 'SMOKE_REQUESTS' : null,
             $maxMs < 1 ? 'SMOKE_MAX_MS' : null,
+            $warmups < 0 ? 'SMOKE_WARMUPS' : null,
         ]));
     }
 

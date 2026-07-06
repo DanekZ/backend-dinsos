@@ -178,7 +178,7 @@ jobs:
           php artisan dinsos:prod-config-check --force
           php artisan dinsos:go-live:check
       - name: Staging public API smoke
-        if: ${{ vars.DINSOS_STAGING_BASE_URL != '' }}
+        if: ${{ vars.DINSOS_RUN_STAGING_PUBLIC_API_SMOKE == 'true' }}
         run: php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}"
       - run: docker build -t dinsos-backend:test backend
         working-directory: .

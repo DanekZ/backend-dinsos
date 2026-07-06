@@ -8,7 +8,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 - Menjalankan `php artisan dinsos:deployment:check` dari CI.
 - Menjalankan `php artisan dinsos:go-live:check` dari CI.
 - Menjalankan `php artisan dinsos:capacity:check` dari CI.
-- Menjalankan smoke API publik staging bila host staging tersedia.
+- Menjalankan smoke API publik staging bila flag eksplisit aktif.
 - Deploy web staging ke Cloudflare Pages bila opt-in aktif.
 - Deploy Laravel API staging ke VPS bila workflow manual dijalankan atau `DINSOS_DEPLOY_API_STAGING=true`.
 - Tidak menganggap `dinsos:deployment:smoke` sebagai URL-only CI check; command itu harus berjalan di runtime API.
@@ -21,7 +21,8 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 2. Pastikan semua nilai operasional bukan kosong dan bukan `TBD_*`.
 3. Set `DINSOS_RUN_RELEASE_GATES=true`.
 4. Set `DINSOS_STAGING_BASE_URL` hanya setelah staging bisa diakses publik.
-5. Jalankan CI; deployment readiness, production readiness, go-live evidence gate, dan staging smoke harus hijau.
+5. Set `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true` hanya untuk run staging smoke.
+6. Jalankan CI; deployment readiness, production readiness, go-live evidence gate, dan staging smoke harus hijau.
 
 ## Secrets
 
@@ -43,6 +44,7 @@ Status: draft operasional. Gate ini opt-in sampai staging/prod value final.
 | Variable | Sumber keputusan |
 |---|---|
 | `DINSOS_RUN_RELEASE_GATES` | Release owner |
+| `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE` | Infra/staging owner |
 | `DINSOS_STAGING_BASE_URL` | Infra/staging owner |
 | `DINSOS_STAGING_API_BASE_URL` | Infra/staging owner |
 | `DINSOS_DEPLOY_CLOUDFLARE_STAGING` | Infra/staging owner |

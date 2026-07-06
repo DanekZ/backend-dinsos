@@ -11,7 +11,7 @@ use App\Http\Resources\Staff\StaffImportBatchResource;
 use App\Http\Resources\Staff\StaffImportRowResource;
 use App\Jobs\CommitImportJob;
 use App\Models\ImportBatch;
-use App\Services\Import\ExcelImportAdapter;
+use App\Services\Import\CsvImportAdapter;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,36 +47,12 @@ class ImportController extends Controller
 
     public function store(StoreImportRequest $request): JsonResponse
     {
-        $path = $request->file('file')->store('imports', 'local');
+        $disk = $this->importDisk();
+        $path = $request->file('file')->store('imports', $disk);
+        $batch = $this->createBatch($request, $path);
 
-        $batch = ImportBatch::create([
-            'file' => $path,
-            'jenis' => $request->jenis(),
-            'uploader_id' => $request->user()?->id,
-            'status' => ImportStatus::Uploaded,
-            'total_rows' => 0,
-            'ok_rows' => 0,
-            'error_rows' => 0,
-        ]);
-
-        if ($request->mapping() !== []) {
-            Storage::disk('local')->put(
-                'imports/mappings/batch-' . $batch->id . '.json',
-                json_encode($request->mapping(), JSON_UNESCAPED_UNICODE),
-            );
-        }
-
-        AuditLogger::record(
-            'import.upload',
-            'imports',
-            $batch->id,
-            [],
-            [
-                'file' => $path,
-                'jenis' => $batch->jenis->value,
-                'uploader_id' => $batch->uploader_id,
-            ],
-        );
+        $this->storeMapping($request, $disk, $batch);
+        $this->auditUpload($batch, $path);
 
         return (new StaffImportBatchResource($batch))
             ->response()
@@ -85,34 +61,13 @@ class ImportController extends Controller
 
     public function stage(StageImportRequest $request, ImportBatch $batch, StageImport $stageImport): JsonResponse
     {
-        if (! in_array($batch->status, [ImportStatus::Uploaded, ImportStatus::Preview], true)) {
-            return response()->json([
-                'message' => 'Batch impor tidak dapat di-stage pada status saat ini.',
-            ], 422);
+        if ($response = $this->rejectUnstageable($batch)) {
+            return $response;
         }
 
         $batch->rows()->delete();
-
-        $mapping = $request->mapping() !== []
-            ? $request->mapping()
-            : $this->storedMapping($batch);
-
-        $absolutePath = Storage::disk('local')->path($batch->file);
-        $adapter = new ExcelImportAdapter($absolutePath, $batch->jenis, $mapping);
-
-        $batch = $stageImport->handle($batch, $adapter);
-
-        AuditLogger::record(
-            'import.stage',
-            'imports',
-            $batch->id,
-            [],
-            [
-                'total_rows' => $batch->total_rows,
-                'ok_rows' => $batch->ok_rows,
-                'error_rows' => $batch->error_rows,
-            ],
-        );
+        $batch = $stageImport->handle($batch, $this->adapterFor($request, $batch));
+        $this->auditStage($batch);
 
         return (new StaffImportBatchResource($batch))->response();
     }
@@ -133,20 +88,109 @@ class ImportController extends Controller
         ], 202);
     }
 
+    private function createBatch(StoreImportRequest $request, string $path): ImportBatch
+    {
+        return ImportBatch::create([
+            'file' => $path,
+            'jenis' => $request->jenis(),
+            'uploader_id' => $request->user()?->id,
+            'status' => ImportStatus::Uploaded,
+            'total_rows' => 0,
+            'ok_rows' => 0,
+            'error_rows' => 0,
+        ]);
+    }
+
+    private function storeMapping(StoreImportRequest $request, string $disk, ImportBatch $batch): void
+    {
+        if ($request->mapping() !== []) {
+            Storage::disk($disk)->put(
+                'imports/mappings/batch-'.$batch->id.'.json',
+                json_encode($request->mapping(), JSON_UNESCAPED_UNICODE),
+            );
+        }
+    }
+
+    private function auditUpload(ImportBatch $batch, string $path): void
+    {
+        AuditLogger::record(
+            'import.upload',
+            'imports',
+            $batch->id,
+            [],
+            [
+                'file' => $path,
+                'jenis' => $batch->jenis->value,
+                'uploader_id' => $batch->uploader_id,
+            ],
+        );
+    }
+
+    private function rejectUnstageable(ImportBatch $batch): ?JsonResponse
+    {
+        if (! in_array($batch->status, [ImportStatus::Uploaded, ImportStatus::Preview], true)) {
+            return response()->json([
+                'message' => 'Batch impor tidak dapat di-stage pada status saat ini.',
+            ], 422);
+        }
+
+        return null;
+    }
+
+    private function auditStage(ImportBatch $batch): void
+    {
+        AuditLogger::record(
+            'import.stage',
+            'imports',
+            $batch->id,
+            [],
+            [
+                'total_rows' => $batch->total_rows,
+                'ok_rows' => $batch->ok_rows,
+                'error_rows' => $batch->error_rows,
+            ],
+        );
+    }
+
+    private function adapterFor(StageImportRequest $request, ImportBatch $batch): CsvImportAdapter
+    {
+        $mapping = $request->mapping() !== []
+            ? $request->mapping()
+            : $this->storedMapping($batch);
+
+        return new CsvImportAdapter($this->importStream($batch->file), $batch->jenis, $mapping);
+    }
+
     /**
      * @return array<string, string>
      */
     private function storedMapping(ImportBatch $batch): array
     {
-        $mappingPath = 'imports/mappings/batch-' . $batch->id . '.json';
+        $mappingPath = 'imports/mappings/batch-'.$batch->id.'.json';
 
-        if (! Storage::disk('local')->exists($mappingPath)) {
+        if (! Storage::disk($this->importDisk())->exists($mappingPath)) {
             return [];
         }
 
         /** @var array<string, string> $decoded */
-        $decoded = json_decode((string) Storage::disk('local')->get($mappingPath), true) ?? [];
+        $decoded = json_decode((string) Storage::disk($this->importDisk())->get($mappingPath), true) ?? [];
 
         return $decoded;
+    }
+
+    private function importDisk(): string
+    {
+        return (string) config('dinsos.import_disk', 'local');
+    }
+
+    /**
+     * @return resource
+     */
+    private function importStream(string $path): mixed
+    {
+        $stream = Storage::disk($this->importDisk())->readStream($path);
+        abort_if($stream === false, 422, 'File impor tidak dapat dibaca.');
+
+        return $stream;
     }
 }

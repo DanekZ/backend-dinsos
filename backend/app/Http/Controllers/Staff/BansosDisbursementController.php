@@ -7,6 +7,7 @@ use App\Http\Requests\Staff\StoreBansosDisbursementRequest;
 use App\Http\Requests\Staff\UpdateBansosDisbursementRequest;
 use App\Http\Resources\Staff\StaffDisbursementResource;
 use App\Models\BansosDisbursement;
+use App\Services\PublicPortal\PublicAggregateCache;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,27 +18,11 @@ class BansosDisbursementController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = BansosDisbursement::query()->with('program');
-
-        if ($request->filled('program_id')) {
-            $query->where('program_id', $request->integer('program_id'));
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', $request->string('status'));
-        }
-
-        if ($request->filled('periode')) {
-            $query->where('periode', $request->string('periode'));
-        }
-
-        if ($request->filled('individual_id')) {
-            $query->where('individual_id', $request->integer('individual_id'));
-        }
+        $this->applyFilters($query, $request);
 
         $perPage = max(1, min((int) $request->input('per_page', 25), 100));
-        $disbursements = $query->orderByDesc('id')->paginate($perPage);
 
-        return StaffDisbursementResource::collection($disbursements);
+        return StaffDisbursementResource::collection($query->orderByDesc('id')->paginate($perPage));
     }
 
     public function show(BansosDisbursement $disbursement): StaffDisbursementResource
@@ -57,18 +42,9 @@ class BansosDisbursementController extends Controller
             'BansosDisbursement',
             $disbursement->id,
             [],
-            [
-                'id' => $disbursement->id,
-                'program_id' => $disbursement->program_id,
-                'individual_id' => $disbursement->individual_id,
-                'household_id' => $disbursement->household_id,
-                'periode' => $disbursement->periode,
-                'nominal' => $disbursement->nominal,
-                'status' => $disbursement->status->value,
-                'tanggal_salur' => $disbursement->tanggal_salur?->toDateString(),
-                'metode' => $disbursement->metode,
-            ],
+            $this->snapshot($disbursement),
         );
+        app(PublicAggregateCache::class)->forgetAll();
 
         return (new StaffDisbursementResource($disbursement))
             ->response()
@@ -79,17 +55,7 @@ class BansosDisbursementController extends Controller
     {
         $disbursement->loadMissing('program');
 
-        $before = [
-            'id' => $disbursement->id,
-            'program_id' => $disbursement->program_id,
-            'individual_id' => $disbursement->individual_id,
-            'household_id' => $disbursement->household_id,
-            'periode' => $disbursement->periode,
-            'nominal' => $disbursement->nominal,
-            'status' => $disbursement->status->value,
-            'tanggal_salur' => $disbursement->tanggal_salur?->toDateString(),
-            'metode' => $disbursement->metode,
-        ];
+        $before = $this->snapshot($disbursement);
 
         $disbursement->update($request->validated());
         $disbursement->refresh();
@@ -99,18 +65,9 @@ class BansosDisbursementController extends Controller
             'BansosDisbursement',
             $disbursement->id,
             $before,
-            [
-                'id' => $disbursement->id,
-                'program_id' => $disbursement->program_id,
-                'individual_id' => $disbursement->individual_id,
-                'household_id' => $disbursement->household_id,
-                'periode' => $disbursement->periode,
-                'nominal' => $disbursement->nominal,
-                'status' => $disbursement->status->value,
-                'tanggal_salur' => $disbursement->tanggal_salur?->toDateString(),
-                'metode' => $disbursement->metode,
-            ],
+            $this->snapshot($disbursement),
         );
+        app(PublicAggregateCache::class)->forgetAll();
 
         return new StaffDisbursementResource($disbursement);
     }
@@ -119,17 +76,7 @@ class BansosDisbursementController extends Controller
     {
         $id = $disbursement->id;
 
-        $before = [
-            'id' => $disbursement->id,
-            'program_id' => $disbursement->program_id,
-            'individual_id' => $disbursement->individual_id,
-            'household_id' => $disbursement->household_id,
-            'periode' => $disbursement->periode,
-            'nominal' => $disbursement->nominal,
-            'status' => $disbursement->status->value,
-            'tanggal_salur' => $disbursement->tanggal_salur?->toDateString(),
-            'metode' => $disbursement->metode,
-        ];
+        $before = $this->snapshot($disbursement);
 
         $disbursement->delete();
 
@@ -140,7 +87,32 @@ class BansosDisbursementController extends Controller
             $before,
             [],
         );
+        app(PublicAggregateCache::class)->forgetAll();
 
         return response()->json(['message' => 'Data penyaluran berhasil dihapus.']);
+    }
+
+    private function applyFilters($query, Request $request): void
+    {
+        foreach (['program_id', 'status', 'periode', 'individual_id'] as $field) {
+            if ($request->filled($field)) {
+                $query->where($field, $request->input($field));
+            }
+        }
+    }
+
+    private function snapshot(BansosDisbursement $disbursement): array
+    {
+        return [
+            'id' => $disbursement->id,
+            'program_id' => $disbursement->program_id,
+            'individual_id' => $disbursement->individual_id,
+            'household_id' => $disbursement->household_id,
+            'periode' => $disbursement->periode,
+            'nominal' => $disbursement->nominal,
+            'status' => $disbursement->status->value,
+            'tanggal_salur' => $disbursement->tanggal_salur?->toDateString(),
+            'metode' => $disbursement->metode,
+        ];
     }
 }

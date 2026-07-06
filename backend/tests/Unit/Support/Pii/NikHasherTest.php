@@ -45,3 +45,10 @@ it('matches a known HMAC-SHA256 value for a fixed pepper and nik', function () {
 
     expect(NikHasher::hash('6474010101900001'))->toBe($expected);
 });
+
+it('fails fast when the PII pepper is empty', function () {
+    config(['dinsos.pii_pepper' => '']);
+
+    expect(fn () => NikHasher::hash('6474010101900001'))
+        ->toThrow(RuntimeException::class, 'DINSOS_PII_PEPPER tidak dikonfigurasi.');
+});

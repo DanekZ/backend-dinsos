@@ -5,13 +5,14 @@ namespace App\Services\Import;
 use App\Enums\ImportJenis;
 use League\Csv\Reader;
 
-class ExcelImportAdapter implements DataSourceAdapter
+class CsvImportAdapter implements DataSourceAdapter
 {
     /**
-     * @param array<string, string> $mapping field name => CSV header name
+     * @param  resource|string  $source
+     * @param  array<string, string>  $mapping  field name => CSV header name
      */
     public function __construct(
-        private string $path,
+        private mixed $source,
         private ImportJenis $jenis,
         private array $mapping,
     ) {}
@@ -26,7 +27,9 @@ class ExcelImportAdapter implements DataSourceAdapter
      */
     public function rows(): iterable
     {
-        $reader = Reader::createFromPath($this->path, 'r');
+        $reader = is_resource($this->source)
+            ? Reader::createFromStream($this->source)
+            : Reader::createFromPath((string) $this->source, 'r');
         $reader->setHeaderOffset(0);
 
         foreach ($reader->getRecords() as $record) {

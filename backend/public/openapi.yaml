@@ -1,0 +1,454 @@
+openapi: 3.0.3
+info:
+  title: DinSos Bontang API
+  version: 0.1.0
+  description: API publik, warga, dan staff. Tier publik tidak boleh mengekspos NIK, No KK, alamat, atau token.
+servers:
+  - url: http://127.0.0.1:8000
+tags: [{name: Public}, {name: Auth}, {name: Penerima}, {name: Staff Data Rights}, {name: Staff Dashboard}, {name: Staff Wilayah}, {name: Staff Households}, {name: Staff Individuals}, {name: Staff Programs}, {name: Staff Disbursements}, {name: Staff Imports}, {name: Staff Users}, {name: Staff Audit}]
+paths:
+  /api/public/dashboard:
+    get:
+      tags: [Public]
+      summary: Agregat transparansi bansos, desil, difabel tanpa PII
+      responses: {'200': {description: OK, headers: {Cache-Control: {$ref: '#/components/headers/PublicAggregateCacheControl'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicDashboardResponse'}}}}}
+  /api/public/privacy-notice:
+    get:
+      tags: [Public]
+      summary: Draft pemberitahuan privasi PDP untuk portal dan binding warga
+      responses: {'200': {description: OK, headers: {Cache-Control: {$ref: '#/components/headers/PublicAggregateCacheControl'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicPrivacyNoticeResponse'}}}}}
+  /api/public/desil:
+    get:
+      tags: [Public]
+      summary: Agregat distribusi desil tanpa PII
+      responses: {'200': {description: OK, headers: {Cache-Control: {$ref: '#/components/headers/PublicAggregateCacheControl'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicDesilResponse'}}}}}
+  /api/public/difabel:
+    get:
+      tags: [Public]
+      summary: Agregat data difabel tanpa PII
+      responses: {'200': {description: OK, headers: {Cache-Control: {$ref: '#/components/headers/PublicAggregateCacheControl'}}, content: {application/json: {schema: {$ref: '#/components/schemas/PublicDifabelResponse'}}}}}
+  /api/public/reports/aggregate.pdf:
+    get:
+      tags: [Public]
+      summary: Laporan PDF agregat publik tanpa PII
+      responses: {'200': {description: PDF, headers: {Cache-Control: {$ref: '#/components/headers/PublicAggregateCacheControl'}}, content: {application/pdf: {schema: {type: string, format: binary}}}}}
+  /api/public/penerima:
+    get:
+      tags: [Public]
+      summary: Daftar penerima masked tanpa nominal per orang dan tanpa PII sensitif
+      parameters:
+        - {$ref: '#/components/parameters/Page'}
+        - {$ref: '#/components/parameters/ProgramIdQuery'}
+        - {$ref: '#/components/parameters/KelurahanIdQuery'}
+        - {$ref: '#/components/parameters/PeriodeQuery'}
+        - {$ref: '#/components/parameters/JenisQuery'}
+        - {$ref: '#/components/parameters/CaptchaTokenHeader'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PublicRecipientList'}}}}}
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      summary: Login staff break-glass dengan email dan password
+      requestBody: {$ref: '#/components/requestBodies/Login'}
+      responses: {'200': {description: Token staff, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke token aktif
+      security: [{sanctum: []}]
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/auth/me:
+    get:
+      tags: [Auth]
+      summary: Profil user terautentikasi
+      security: [{sanctum: []}]
+      responses: {'200': {description: User, content: {application/json: {schema: {$ref: '#/components/schemas/AuthUserEnvelope'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/auth/sso/redirect:
+    get:
+      tags: [Auth]
+      summary: Mulai SSO Authorization Code + PKCE
+      parameters:
+        - {name: mode, in: query, schema: {type: string, enum: [json]}, description: Gunakan json untuk menerima authorize_url}
+      responses: {'200': {description: JSON authorize URL, content: {application/json: {schema: {$ref: '#/components/schemas/SsoRedirectResponse'}}}}, '302': {description: Redirect ke SSO}}
+  /api/auth/sso/callback:
+    get:
+      tags: [Auth]
+      summary: Callback SSO, validasi id_token, provision user, mint token
+      parameters:
+        - {name: state, in: query, required: true, schema: {type: string}}
+        - {name: code, in: query, required: true, schema: {type: string}}
+      responses: {'200': {description: Token user, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '302': {description: Redirect SPA dengan token}, '400': {$ref: '#/components/responses/Error'}, '401': {$ref: '#/components/responses/Unauthorized'}, '502': {$ref: '#/components/responses/Error'}}
+  /api/auth/sso/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke token aktif dan kembalikan URL logout SSO
+      security: [{sanctum: []}]
+      requestBody: {required: false, content: {application/json: {schema: {type: object, properties: {id_token_hint: {type: string}}}}}}
+      responses: {'200': {description: SSO logout URL, content: {application/json: {schema: {$ref: '#/components/schemas/SsoLogoutResponse'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/auth/sso/backchannel:
+    post:
+      tags: [Auth]
+      summary: Back-channel logout dari server SSO
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [logout_token], properties: {logout_token: {type: string}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '400': {$ref: '#/components/responses/Error'}}
+  /api/auth/pin/login:
+    post:
+      tags: [Auth]
+      summary: Login warga via NIK + PIN
+      requestBody: {$ref: '#/components/requestBodies/PinLogin'}
+      responses: {'200': {description: Token penerima, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
+  /api/auth/pin/set:
+    post:
+      tags: [Auth]
+      summary: Set atau update PIN 6 digit untuk warga tertaut
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/PinSet'}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/auth/recipient/bind:
+    post:
+      tags: [Auth]
+      summary: Tautkan akun warga ke data bansos memakai NIK, nama, tanggal lahir
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/RecipientBind'}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Error'}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
+  /api/penerima/cek-status:
+    get:
+      tags: [Penerima]
+      summary: Status bansos milik akun warga sendiri
+      security: [{sanctum: []}]
+      responses: {'200': {description: Own data only, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientStatusResponse'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Error'}}
+  /api/penerima/data-right-requests:
+    get:
+      tags: [Penerima]
+      summary: List permintaan hak subjek milik warga sendiri
+      security: [{sanctum: []}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Error'}}
+    post:
+      tags: [Penerima]
+      summary: Ajukan akses, koreksi, atau keberatan data pribadi
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/DataRightRequest'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestEnvelope'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '409': {$ref: '#/components/responses/Error'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/data-right-requests:
+    get:
+      tags: [Staff Data Rights]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}, {name: status, in: query, schema: {$ref: '#/components/schemas/DataRightStatus'}}, {name: type, in: query, schema: {$ref: '#/components/schemas/DataRightRequestType'}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/staff/data-right-requests/{dataRightRequest}:
+    put:
+      tags: [Staff Data Rights]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/DataRightRequestId'}]
+      requestBody: {$ref: '#/components/requestBodies/DataRightRequestUpdate'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/dashboard:
+    get:
+      tags: [Staff Dashboard]
+      security: [{sanctum: []}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/Dashboard'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/staff/reports/aggregate.pdf:
+    get:
+      tags: [Staff Dashboard]
+      security: [{sanctum: []}]
+      responses: {'200': {description: PDF, content: {application/pdf: {schema: {type: string, format: binary}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/staff/kecamatan:
+    get:
+      tags: [Staff Wilayah]
+      security: [{sanctum: []}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/KecamatanList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/staff/kelurahan:
+    get:
+      tags: [Staff Wilayah]
+      security: [{sanctum: []}]
+      parameters:
+        - {name: kecamatan_id, in: query, schema: {type: integer}}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/KelurahanList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/households:
+    get:
+      tags: [Staff Households]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}, {$ref: '#/components/parameters/KelurahanIdQuery'}, {name: desil, in: query, schema: {type: integer, minimum: 1, maximum: 10}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      tags: [Staff Households]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/Household'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/households/{household}:
+    get:
+      tags: [Staff Households]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/HouseholdId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdEnvelope'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    put:
+      tags: [Staff Households]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/HouseholdId'}]
+      requestBody: {$ref: '#/components/requestBodies/Household'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+    delete:
+      tags: [Staff Households]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/HouseholdId'}]
+      responses: {'204': {description: No content}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/individuals:
+    get:
+      tags: [Staff Individuals]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}, {name: household_id, in: query, schema: {type: integer}}, {name: is_difabel, in: query, schema: {type: boolean}}, {name: kelurahan, in: query, schema: {type: integer}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/IndividualList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      tags: [Staff Individuals]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/Individual'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/IndividualEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/individuals/{individual}:
+    get:
+      tags: [Staff Individuals]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/IndividualId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/IndividualEnvelope'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    put:
+      tags: [Staff Individuals]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/IndividualId'}]
+      requestBody: {$ref: '#/components/requestBodies/Individual'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/IndividualEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+    delete:
+      tags: [Staff Individuals]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/IndividualId'}]
+      responses: {'204': {description: No content}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/bansos-programs:
+    get:
+      tags: [Staff Programs]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      tags: [Staff Programs]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/Program'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/bansos-programs/{bansosProgram}:
+    get:
+      tags: [Staff Programs]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/ProgramId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramEnvelope'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    put:
+      tags: [Staff Programs]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/ProgramId'}]
+      requestBody: {$ref: '#/components/requestBodies/Program'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+    delete:
+      tags: [Staff Programs]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/ProgramId'}]
+      responses: {'200': {$ref: '#/components/responses/Message'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/disbursements:
+    get:
+      tags: [Staff Disbursements]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}, {$ref: '#/components/parameters/ProgramIdQuery'}, {$ref: '#/components/parameters/PeriodeQuery'}, {name: status, in: query, schema: {$ref: '#/components/schemas/DisbursementStatus'}}, {name: individual_id, in: query, schema: {type: integer}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      tags: [Staff Disbursements]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/Disbursement'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/disbursements/{disbursement}:
+    get:
+      tags: [Staff Disbursements]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/DisbursementId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementEnvelope'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+    put:
+      tags: [Staff Disbursements]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/DisbursementId'}]
+      requestBody: {$ref: '#/components/requestBodies/DisbursementPatch'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+    delete:
+      tags: [Staff Disbursements]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/DisbursementId'}]
+      responses: {'200': {$ref: '#/components/responses/Message'}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/imports:
+    get:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ImportBatchList'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}}
+    post:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/ImportUpload'}
+      responses: {'201': {description: Uploaded, content: {application/json: {schema: {$ref: '#/components/schemas/ImportBatchEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/imports/{batch}:
+    get:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/BatchId'}, {$ref: '#/components/parameters/PerPage'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ImportShowResponse'}}}}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/imports/{batch}/stage:
+    post:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/BatchId'}]
+      requestBody: {$ref: '#/components/requestBodies/ImportStage'}
+      responses: {'200': {description: Preview, content: {application/json: {schema: {$ref: '#/components/schemas/ImportBatchEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/imports/{batch}/commit:
+    post:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/BatchId'}]
+      responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/ImportCommitResponse'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/Error'}}
+  /api/staff/users:
+    get:
+      tags: [Staff Users]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/UserList'}}}}, '403': {$ref: '#/components/responses/Forbidden'}}
+    post:
+      tags: [Staff Users]
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/User'}
+      responses: {'201': {description: Created, content: {application/json: {schema: {$ref: '#/components/schemas/UserEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/staff/users/{user}:
+    get:
+      tags: [Staff Users]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/UserId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/UserEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+    put:
+      tags: [Staff Users]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/UserId'}]
+      requestBody: {$ref: '#/components/requestBodies/UserPatch'}
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/UserEnvelope'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+    delete:
+      tags: [Staff Users]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/UserId'}]
+      responses: {'204': {description: No content}, '403': {$ref: '#/components/responses/Forbidden'}, '404': {$ref: '#/components/responses/NotFound'}}
+  /api/staff/audit:
+    get:
+      tags: [Staff Audit]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/PerPage'}, {name: entity, in: query, schema: {type: string}}, {name: action, in: query, schema: {type: string}}, {name: actor_sub, in: query, schema: {type: string}}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/AuditList'}}}}, '403': {$ref: '#/components/responses/Forbidden'}}
+components:
+  securitySchemes:
+    sanctum: {type: http, scheme: bearer, bearerFormat: Sanctum}
+  headers:
+    PublicAggregateCacheControl: {description: Cache publik hanya untuk agregat non-PII, schema: {type: string, example: 'public, max-age=60, s-maxage=300, stale-while-revalidate=60'}}
+  parameters:
+    Page: {name: page, in: query, schema: {type: integer, minimum: 1}}
+    PerPage: {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+    ProgramId: {name: bansosProgram, in: path, required: true, schema: {type: integer}}
+    ProgramIdQuery: {name: program_id, in: query, schema: {type: integer}}
+    KelurahanIdQuery: {name: kelurahan_id, in: query, schema: {type: integer}}
+    PeriodeQuery: {name: periode, in: query, schema: {type: string, example: '2026-06'}}
+    JenisQuery: {name: jenis, in: query, schema: {$ref: '#/components/schemas/BansosJenis'}}
+    HouseholdId: {name: household, in: path, required: true, schema: {type: integer}}
+    IndividualId: {name: individual, in: path, required: true, schema: {type: integer}}
+    DisbursementId: {name: disbursement, in: path, required: true, schema: {type: integer}}
+    BatchId: {name: batch, in: path, required: true, schema: {type: integer}}
+    UserId: {name: user, in: path, required: true, schema: {type: integer}}
+    DataRightRequestId: {name: dataRightRequest, in: path, required: true, schema: {type: integer}}
+    CaptchaTokenHeader: {name: X-Captcha-Token, in: header, required: true, schema: {type: string}}
+  responses:
+    Message: {description: Message, content: {application/json: {schema: {$ref: '#/components/schemas/Message'}}}}
+    Error: {description: Error, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    ValidationError: {description: Validation error, content: {application/json: {schema: {$ref: '#/components/schemas/ValidationError'}}}}
+    Unauthorized: {description: Unauthenticated, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Forbidden: {description: Forbidden, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    NotFound: {description: Not found, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+  requestBodies:
+    Login: {required: true, content: {application/json: {schema: {type: object, required: [email, password], properties: {email: {type: string, format: email}, password: {type: string, format: password}}}}}}
+    PinLogin: {required: true, content: {application/json: {schema: {type: object, required: [nik, pin], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, pin: {type: string}}}}}}
+    PinSet: {required: true, content: {application/json: {schema: {type: object, required: [pin], properties: {pin: {type: string, pattern: '^[0-9]{6}$'}}}}}}
+    RecipientBind: {required: true, content: {application/json: {schema: {type: object, required: [nik, nama, tgl_lahir, privacy_notice_version, captcha_token], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, nama: {type: string}, tgl_lahir: {type: string, format: date}, privacy_notice_version: {type: string, example: draft-pdp-2026-06}, captcha_token: {type: string}}}}}}
+    Program: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramInput'}}}}
+    Household: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdInput'}}}}
+    Individual: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/IndividualInput'}}}}
+    Disbursement: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementInput'}}}}
+    DisbursementPatch: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DisbursementPatch'}}}}
+    ImportStage: {required: false, content: {application/json: {schema: {type: object, properties: {mapping: {type: object, additionalProperties: {type: string}}}}}}}
+    ImportUpload: {required: true, content: {multipart/form-data: {schema: {type: object, required: [file, jenis], properties: {file: {type: string, format: binary, description: CSV/TXT only}, jenis: {$ref: '#/components/schemas/ImportJenis'}, mapping: {type: object, additionalProperties: {type: string}}}}, encoding: {file: {contentType: text/csv,text/plain}}}}}
+    User: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/UserInput'}}}}
+    UserPatch: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/UserPatch'}}}}
+    DataRightRequest: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestInput'}}}}
+    DataRightRequestUpdate: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/DataRightRequestUpdate'}}}}
+  schemas:
+    BansosJenis: {type: string, enum: [pkh, bpnt, blt, pbi_jk, aspdb, daerah]}
+    SumberDana: {type: string, enum: [apbn, apbd_prov, apbd_kota]}
+    UserRole: {type: string, enum: [admin, operator, viewer, penerima]}
+    DisbursementStatus: {type: string, enum: [disalurkan, pending, gagal, dibatalkan]}
+    DisabilityType: {type: string, enum: [fisik, netra, rungu, wicara, intelektual, mental, ganda]}
+    DisabilityLevel: {type: string, enum: [ringan, sedang, berat]}
+    ImportJenis: {type: string, enum: [bansos, desil, difabel]}
+    ImportStatus: {type: string, enum: [uploaded, validating, preview, committed, failed]}
+    DataRightRequestType: {type: string, enum: [access, correction, objection]}
+    DataRightField: {type: string, enum: [profil, alamat, desil, difabel, bansos, lainnya]}
+    DataRightStatus: {type: string, enum: [submitted, in_review, resolved, rejected]}
+    Message: {type: object, required: [message], example: {message: OK}, properties: {message: {type: string}}}
+    Error: {type: object, required: [message], example: {message: Error}, properties: {message: {type: string}, errors: {type: object, nullable: true}, code: {type: string, nullable: true}}}
+    ValidationError: {allOf: [{$ref: '#/components/schemas/Error'}]}
+    PaginationMeta: {type: object, properties: {current_page: {type: integer}, per_page: {type: integer}, total: {type: integer}}}
+    User: {type: object, properties: {id: {type: integer}, nama: {type: string}, email: {type: string, nullable: true}, role: {$ref: '#/components/schemas/UserRole'}, kelurahan_scope_id: {type: integer, nullable: true}, is_break_glass: {type: boolean}, aktif: {type: boolean}}}
+    UserInput: {type: object, required: [nama, email, role], properties: {nama: {type: string}, email: {type: string, format: email}, role: {$ref: '#/components/schemas/UserRole'}, password: {type: string, nullable: true, minLength: 8}, aktif: {type: boolean}, kelurahan_scope_id: {type: integer, nullable: true}}}
+    UserPatch: {type: object, properties: {nama: {type: string}, email: {type: string, format: email}, role: {$ref: '#/components/schemas/UserRole'}, password: {type: string, nullable: true, minLength: 8}, aktif: {type: boolean}, kelurahan_scope_id: {type: integer, nullable: true}}}
+    AuthTokenResponse: {type: object, required: [token, user], example: {token: TEST_TOKEN, user: {id: 1, nama: Operator_Uji, role: operator, aktif: true}}, properties: {token: {type: string}, user: {$ref: '#/components/schemas/User'}}}
+    AuthUserEnvelope: {type: object, required: [user], example: {user: {id: 1, nama: Operator_Uji, role: operator, aktif: true}}, properties: {user: {$ref: '#/components/schemas/User'}}}
+    UserEnvelope: {type: object, required: [data], example: {data: {id: 1, nama: Operator_Uji, role: operator, aktif: true}}, properties: {data: {$ref: '#/components/schemas/User'}}}
+    UserList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/User'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    DataRightRequestInput: {type: object, required: [type, field, message], properties: {type: {$ref: '#/components/schemas/DataRightRequestType'}, field: {$ref: '#/components/schemas/DataRightField'}, message: {type: string, maxLength: 500, description: Jangan isi NIK/No KK lengkap}}}
+    DataRightRequestUpdate: {type: object, required: [status], properties: {status: {type: string, enum: [in_review, resolved, rejected]}, staff_note: {type: string, nullable: true, maxLength: 500, description: Jangan isi NIK/No KK lengkap}}}
+    DataRightRequest: {type: object, properties: {id: {type: integer}, type: {$ref: '#/components/schemas/DataRightRequestType'}, field: {$ref: '#/components/schemas/DataRightField'}, message: {type: string}, status: {$ref: '#/components/schemas/DataRightStatus'}, staff_note: {type: string, nullable: true}, resolved_at: {type: string, nullable: true, format: date-time}, created_at: {type: string, format: date-time}}}
+    DataRightRequestEnvelope: {type: object, required: [data], example: {data: {id: 1, type: access, field: desil, message: Contoh, status: submitted}}, properties: {data: {$ref: '#/components/schemas/DataRightRequest'}}}
+    DataRightRequestList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/DataRightRequest'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    SsoRedirectResponse: {type: object, required: [authorize_url], example: {authorize_url: https://sso.example.test/authorize}, properties: {authorize_url: {type: string, format: uri}}}
+    SsoLogoutResponse: {type: object, required: [message, sso_logout_url], example: {message: OK, sso_logout_url: https://sso.example.test/logout}, properties: {message: {type: string}, sso_logout_url: {type: string, format: uri}}}
+    Dashboard: {type: object, required: [summary, penerima_per_kelurahan, distribusi_desil, difabel_per_jenis, total_dana], example: {summary: {total_penerima: 0}, penerima_per_kelurahan: {}, distribusi_desil: {}, difabel_per_jenis: {}, total_dana: 0}, properties: {summary: {type: object}, penerima_per_kelurahan: {type: object, additionalProperties: {type: integer}}, distribusi_desil: {type: object}, difabel_per_jenis: {type: object}, total_dana: {type: integer}}}
+    PublicDashboardResponse: {type: object, required: [data], example: {data: {summary: {total_penerima: 0}, penerima_per_kelurahan: {}, distribusi_desil: {}, difabel_per_jenis: {}, total_dana: 0}}, properties: {data: {$ref: '#/components/schemas/Dashboard'}}}
+    PublicPrivacyNotice: {type: object, properties: {version: {type: string}, portal: {type: array, items: {type: string}}, binding: {type: array, items: {type: string}}}}
+    PublicPrivacyNoticeResponse: {type: object, required: [data], example: {data: {version: draft-pdp-2026-06, portal: [], binding: []}}, properties: {data: {$ref: '#/components/schemas/PublicPrivacyNotice'}}}
+    PublicDesilResponse: {type: object, required: [data], example: {data: {distribusi: {desil_1: 0}}}, properties: {data: {type: object, properties: {distribusi: {type: object, additionalProperties: {type: integer}}}}}}
+    PublicDifabelResponse: {type: object, required: [data], example: {data: {total: 0, per_jenis: {fisik: 0}}}, properties: {data: {type: object, properties: {total: {type: integer}, per_jenis: {type: object, additionalProperties: {type: integer}}}}}}
+    PublicRecipient: {type: object, properties: {nama_mask: {type: string}, kelurahan: {type: string, nullable: true}, program: {type: string, nullable: true}, jenis: {$ref: '#/components/schemas/BansosJenis'}, periode: {type: string}, status: {$ref: '#/components/schemas/DisbursementStatus'}}}
+    PublicRecipientList: {type: object, required: [data, meta], example: {data: [{nama_mask: Warga_Uji, kelurahan: Bontang, program: PKH, jenis: pkh, periode: 2026-06, status: disalurkan}], meta: {current_page: 1, per_page: 15, total: 1}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/PublicRecipient'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    Kelurahan: {type: object, properties: {id: {type: integer}, nama: {type: string}, kecamatan_id: {type: integer}}}
+    KelurahanList: {type: object, required: [data], example: {data: [{id: 1, nama: Bontang, kecamatan_id: 1}]}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Kelurahan'}}}}
+    Kecamatan: {type: object, properties: {id: {type: integer}, nama: {type: string}, kelurahans: {type: array, items: {$ref: '#/components/schemas/Kelurahan'}}}}
+    KecamatanList: {type: object, required: [data], example: {data: [{id: 1, nama: Bontang, kelurahans: []}]}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Kecamatan'}}}}
+    Program: {type: object, properties: {id: {type: integer}, nama: {type: string}, jenis: {$ref: '#/components/schemas/BansosJenis'}, sumber_dana: {$ref: '#/components/schemas/SumberDana'}, periode_mulai: {type: string, format: date}, aktif: {type: boolean}, created_at: {type: string, format: date-time}, updated_at: {type: string, format: date-time}}}
+    ProgramInput: {type: object, required: [nama, jenis, sumber_dana, periode_mulai, aktif], properties: {nama: {type: string, maxLength: 255}, jenis: {$ref: '#/components/schemas/BansosJenis'}, sumber_dana: {$ref: '#/components/schemas/SumberDana'}, periode_mulai: {type: string, format: date}, aktif: {type: boolean}}}
+    ProgramEnvelope: {type: object, required: [data], example: {data: {id: 1, nama: PKH, jenis: pkh, sumber_dana: apbn, aktif: true}}, properties: {data: {$ref: '#/components/schemas/Program'}}}
+    ProgramList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Program'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    Household: {type: object, properties: {id: {type: integer}, no_kk: {type: string}, alamat: {type: string}, kelurahan_id: {type: integer}, desil: {type: integer}, source_import_id: {type: integer, nullable: true}, kelurahan: {$ref: '#/components/schemas/Kelurahan'}}}
+    HouseholdInput: {type: object, required: [no_kk, alamat, kelurahan_id, desil], properties: {no_kk: {type: string, pattern: '^[0-9]{16}$'}, alamat: {type: string, maxLength: 500}, kelurahan_id: {type: integer}, desil: {type: integer, minimum: 1, maximum: 10}}}
+    HouseholdEnvelope: {type: object, required: [data], example: {data: {id: 1, kelurahan_id: 1, desil: 3}}, properties: {data: {$ref: '#/components/schemas/Household'}}}
+    HouseholdList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Household'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    Disability: {type: object, properties: {id: {type: integer}, jenis: {$ref: '#/components/schemas/DisabilityType'}, tingkat: {$ref: '#/components/schemas/DisabilityLevel'}, keterangan: {type: string, nullable: true}}}
+    DisabilityInput: {type: object, required: [jenis, tingkat], properties: {jenis: {$ref: '#/components/schemas/DisabilityType'}, tingkat: {$ref: '#/components/schemas/DisabilityLevel'}, keterangan: {type: string, nullable: true, maxLength: 255}}}
+    Individual: {type: object, properties: {id: {type: integer}, nik: {type: string}, nama: {type: string}, tgl_lahir: {type: string, format: date}, jenis_kelamin: {type: string, enum: [L, P]}, hubungan_keluarga: {type: string, nullable: true}, is_difabel: {type: boolean}, household: {$ref: '#/components/schemas/Household'}, disabilities: {type: array, items: {$ref: '#/components/schemas/Disability'}}}}
+    IndividualInput: {type: object, required: [nik, nama, tgl_lahir, jenis_kelamin, household_id], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, nama: {type: string, maxLength: 255}, tgl_lahir: {type: string, format: date}, jenis_kelamin: {type: string, enum: [L, P]}, household_id: {type: integer}, hubungan_keluarga: {type: string, nullable: true}, is_difabel: {type: boolean}, disabilities: {type: array, items: {$ref: '#/components/schemas/DisabilityInput'}}}}
+    IndividualEnvelope: {type: object, required: [data], example: {data: {id: 1, nama: Warga_Uji, tgl_lahir: 2000-01-01, is_difabel: false}}, properties: {data: {$ref: '#/components/schemas/Individual'}}}
+    IndividualList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Individual'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    Disbursement: {type: object, properties: {id: {type: integer}, program_id: {type: integer}, program: {$ref: '#/components/schemas/Program'}, individual_id: {type: integer, nullable: true}, household_id: {type: integer, nullable: true}, periode: {type: string}, nominal: {type: integer}, status: {$ref: '#/components/schemas/DisbursementStatus'}, tanggal_salur: {type: string, nullable: true, format: date}, metode: {type: string, nullable: true}, source_import_id: {type: integer, nullable: true}}}
+    DisbursementInput: {type: object, required: [program_id, periode, nominal, status], properties: {program_id: {type: integer}, individual_id: {type: integer, nullable: true}, household_id: {type: integer, nullable: true}, periode: {type: string, maxLength: 20}, nominal: {type: integer, minimum: 0}, status: {$ref: '#/components/schemas/DisbursementStatus'}, tanggal_salur: {type: string, nullable: true, format: date}, metode: {type: string, nullable: true}, source_import_id: {type: integer, nullable: true}}}
+    DisbursementPatch: {type: object, properties: {program_id: {type: integer}, individual_id: {type: integer, nullable: true}, household_id: {type: integer, nullable: true}, periode: {type: string}, nominal: {type: integer, minimum: 0}, status: {$ref: '#/components/schemas/DisbursementStatus'}, tanggal_salur: {type: string, nullable: true, format: date}, metode: {type: string, nullable: true}}}
+    DisbursementEnvelope: {type: object, required: [data], example: {data: {id: 1, program_id: 1, periode: 2026-06, nominal: 0, status: disalurkan}}, properties: {data: {$ref: '#/components/schemas/Disbursement'}}}
+    DisbursementList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/Disbursement'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    ImportBatch: {type: object, properties: {id: {type: integer}, file: {type: string}, jenis: {$ref: '#/components/schemas/ImportJenis'}, status: {$ref: '#/components/schemas/ImportStatus'}, uploader_id: {type: integer}, total_rows: {type: integer}, ok_rows: {type: integer}, error_rows: {type: integer}, error_report: {type: string, nullable: true}}}
+    ImportRow: {type: object, properties: {id: {type: integer}, import_id: {type: integer}, row_no: {type: integer}, raw_json: {type: object}, errors: {type: array, items: {type: string}}, is_valid: {type: boolean}}}
+    ImportBatchEnvelope: {type: object, required: [data], example: {data: {id: 1, file: import.csv, jenis: bansos, status: uploaded, total_rows: 0}}, properties: {data: {$ref: '#/components/schemas/ImportBatch'}}}
+    ImportBatchList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/ImportBatch'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    ImportShowResponse: {type: object, required: [data, rows], example: {data: {id: 1, file: import.csv, jenis: bansos, status: uploaded}, rows: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}}, properties: {data: {$ref: '#/components/schemas/ImportBatch'}, rows: {type: object, properties: {data: {type: array, items: {$ref: '#/components/schemas/ImportRow'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}}}
+    ImportCommitResponse: {type: object, required: [message, data], example: {message: Import accepted, data: {id: 1, file: import.csv, jenis: bansos, status: validating}}, properties: {message: {type: string}, data: {$ref: '#/components/schemas/ImportBatch'}}}
+    AuditLog: {type: object, properties: {id: {type: integer}, actor_sub: {type: string, nullable: true}, actor_nik: {type: string, nullable: true}, action: {type: string}, entity: {type: string}, entity_id: {type: integer, nullable: true}, before_json: {type: object}, after_json: {type: object}, ip: {type: string, nullable: true}, created_at: {type: string, format: date-time}}}
+    AuditList: {type: object, required: [data, meta], example: {data: [], meta: {current_page: 1, per_page: 15, total: 0}}, properties: {data: {type: array, items: {$ref: '#/components/schemas/AuditLog'}}, meta: {$ref: '#/components/schemas/PaginationMeta'}}}
+    RecipientStatusResponse: {type: object, required: [data], example: {data: {profil: {nama: Warga_Uji}, desil: 3, difabel: false, disbursements: []}}, properties: {data: {type: object, properties: {profil: {type: object, properties: {nama: {type: string}, nik: {type: string}}}, desil: {type: integer, nullable: true}, difabel: {type: boolean}, disbursements: {type: array, items: {$ref: '#/components/schemas/Disbursement'}}}}}}

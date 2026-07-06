@@ -6,14 +6,17 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\Individual;
+use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use App\Support\Pii\NikHasher;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class RecipientLinkController extends Controller
 {
@@ -26,145 +29,197 @@ class RecipientLinkController extends Controller
     public function bind(Request $request): JsonResponse
     {
         $user = $request->user();
-
-        // Ability gate: only penerima tokens may bind.
-        if ($user === null || ! $user->tokenCan('penerima')) {
-            return response()->json([
-                'message' => 'Anda tidak memiliki akses untuk menautkan data bansos.',
-            ], 403);
+        if (! $this->canBind($user)) {
+            return $this->forbiddenResponse();
         }
 
+        $context = $this->bindContext($request, $user);
+
+        if ($context instanceof JsonResponse) {
+            return $context;
+        }
+
+        return $this->bindWithContext($user, ...$context);
+    }
+
+    private function bindWithContext(User $user, string $throttleKey, string $subject, string $nikHash, array $validated): JsonResponse
+    {
+        if ($this->alreadyLinked($subject)) {
+            return $this->alreadyLinkedResponse($subject);
+        }
+        if (! $this->matchesIndividual($nikHash, $validated)) {
+            return $this->mismatchResponse($throttleKey, $subject, $nikHash);
+        }
+        if ($this->claimedByOther($nikHash)) {
+            return $this->alreadyClaimedResponse($subject, $nikHash);
+        }
+
+        return $this->insertLink($user, $subject, $nikHash)
+            ? $this->successResponse($throttleKey, $subject, $nikHash, $validated['privacy_notice_version'])
+            : $this->alreadyClaimedResponse($subject, $nikHash);
+    }
+
+    private function bindContext(Request $request, User $user): array|JsonResponse
+    {
         $throttleKey = $this->throttleKey($request, $user);
-
-        if (RateLimiter::tooManyAttempts($throttleKey, self::MAX_ATTEMPTS)) {
-            return response()->json([
-                'message' => 'Terlalu banyak percobaan. Coba lagi nanti.',
-            ], 429);
+        if ($this->throttled($throttleKey)) {
+            return $this->throttledResponse();
         }
 
-        $validated = $request->validate([
-            'nik'       => ['required', 'string', 'regex:/^[0-9]{16}$/'],
-            'nama'      => ['required', 'string', 'max:255'],
+        $validated = $this->validatedBind($request);
+
+        return [
+            $throttleKey,
+            $this->subjectKey($user),
+            NikHasher::hash($validated['nik']),
+            $validated,
+        ];
+    }
+
+    private function canBind(?User $user): bool
+    {
+        return $user !== null && $user->tokenCan('penerima');
+    }
+
+    private function forbiddenResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Anda tidak memiliki akses untuk menautkan data bansos.',
+        ], 403);
+    }
+
+    private function throttled(string $key): bool
+    {
+        return RateLimiter::tooManyAttempts($key, self::MAX_ATTEMPTS);
+    }
+
+    private function throttledResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Terlalu banyak percobaan. Coba lagi nanti.',
+        ], 429);
+    }
+
+    private function validatedBind(Request $request): array
+    {
+        return $request->validate([
+            'nik' => ['required', 'string', 'regex:/^[0-9]{16}$/'],
+            'nama' => ['required', 'string', 'max:255'],
             'tgl_lahir' => ['required', 'date'],
+            'privacy_notice_version' => ['required', 'string', Rule::in([config('dinsos.privacy_notice.version')])],
         ]);
+    }
 
-        $subject = $this->subjectKey($user);
+    private function alreadyLinked(string $subject): bool
+    {
+        return DB::table('recipient_links')->where('sso_sub', $subject)->exists();
+    }
 
-        // This account is already linked → 409 (idempotency guard).
-        $alreadyLinked = DB::table('recipient_links')
-            ->where('sso_sub', $subject)
-            ->exists();
+    private function alreadyLinkedResponse(string $subject): JsonResponse
+    {
+        $this->audit('already_linked', $subject);
 
-        if ($alreadyLinked) {
-            AuditLogger::record(
-                'recipient.bind',
-                'recipient_links',
-                null,
-                [],
-                ['result' => 'already_linked', 'sso_sub' => $subject],
-            );
+        return response()->json([
+            'message' => 'Akun Anda sudah ditautkan dengan data bansos.',
+        ], 409);
+    }
 
-            return response()->json([
-                'message' => 'Akun Anda sudah ditautkan dengan data bansos.',
-            ], 409);
-        }
-
-        $nikHash = NikHasher::hash($validated['nik']);
-
+    private function matchesIndividual(string $nikHash, array $input): bool
+    {
         $individual = Individual::query()->where('nik_hash', $nikHash)->first();
 
-        $matches = $individual !== null
-            && $this->namesMatch($individual->nama, $validated['nama'])
-            && $this->datesMatch($individual->tgl_lahir, $validated['tgl_lahir']);
+        return $individual !== null
+            && $this->namesMatch($individual->nama, $input['nama'])
+            && $this->datesMatch($individual->tgl_lahir, $input['tgl_lahir']);
+    }
 
-        if (! $matches) {
-            RateLimiter::hit($throttleKey, self::DECAY_SECONDS);
+    private function mismatchResponse(string $key, string $subject, string $nikHash): JsonResponse
+    {
+        RateLimiter::hit($key, self::DECAY_SECONDS);
+        $this->audit('mismatch', $subject, $nikHash);
 
-            AuditLogger::record(
-                'recipient.bind',
-                'recipient_links',
-                null,
-                [],
-                ['result' => 'mismatch', 'sso_sub' => $subject, 'nik_hash' => $nikHash],
-            );
+        return response()->json(['message' => self::GENERIC_MISMATCH], 422);
+    }
 
-            return response()->json([
-                'message' => self::GENERIC_MISMATCH,
-            ], 422);
-        }
+    private function claimedByOther(string $nikHash): bool
+    {
+        return DB::table('recipient_links')->where('nik_hash', $nikHash)->exists();
+    }
 
-        // The bansos record is already claimed by another account → 409.
-        $claimedByOther = DB::table('recipient_links')
-            ->where('nik_hash', $nikHash)
-            ->exists();
+    private function alreadyClaimedResponse(string $subject, string $nikHash): JsonResponse
+    {
+        $this->audit('already_claimed', $subject, $nikHash);
 
-        if ($claimedByOther) {
-            AuditLogger::record(
-                'recipient.bind',
-                'recipient_links',
-                null,
-                [],
-                ['result' => 'already_claimed', 'sso_sub' => $subject, 'nik_hash' => $nikHash],
-            );
+        return response()->json([
+            'message' => 'Data bansos ini sudah ditautkan dengan akun lain.',
+        ], 409);
+    }
 
-            return response()->json([
-                'message' => 'Data bansos ini sudah ditautkan dengan akun lain.',
-            ], 409);
-        }
-
+    private function insertLink(User $user, string $subject, string $nikHash): bool
+    {
         try {
-            DB::table('recipient_links')->insert([
-                'user_id'     => $user->getKey(),
-                'sso_sub'     => $subject,
-                'nik_hash'    => $nikHash,
-                'linked_via'  => 'manual',
-                'verified_at' => Carbon::now(),
-                'created_at'  => Carbon::now(),
-                'updated_at'  => Carbon::now(),
-            ]);
-        } catch (\Illuminate\Database\QueryException) {
-            // Race condition: nik_hash unique constraint fired between the check and insert.
-            AuditLogger::record(
-                'recipient.bind',
-                'recipient_links',
-                null,
-                [],
-                ['result' => 'already_claimed', 'sso_sub' => $subject, 'nik_hash' => $nikHash],
-            );
-
-            return response()->json([
-                'message' => 'Data bansos ini sudah ditautkan dengan akun lain.',
-            ], 409);
+            DB::table('recipient_links')->insert($this->linkPayload($user, $subject, $nikHash));
+        } catch (QueryException) {
+            return false;
         }
 
-        // Clear the throttle on successful bind.
-        RateLimiter::clear($throttleKey);
+        return true;
+    }
 
-        AuditLogger::record(
-            'recipient.bind',
-            'recipient_links',
-            null,
-            [],
-            ['result' => 'success', 'sso_sub' => $subject, 'nik_hash' => $nikHash],
-        );
+    private function linkPayload(User $user, string $subject, string $nikHash): array
+    {
+        return [
+            'user_id' => $user->getKey(),
+            'sso_sub' => $subject,
+            'nik_hash' => $nikHash,
+            'linked_via' => 'manual',
+            'verified_at' => Carbon::now(),
+            'created_at' => Carbon::now(),
+            'updated_at' => Carbon::now(),
+        ];
+    }
+
+    private function successResponse(
+        string $key,
+        string $subject,
+        string $nikHash,
+        string $noticeVersion
+    ): JsonResponse {
+        RateLimiter::clear($key);
+        $this->audit('success', $subject, $nikHash, $noticeVersion);
 
         return response()->json([
             'message' => 'Akun berhasil ditautkan dengan data bansos Anda.',
         ]);
     }
 
+    private function audit(
+        string $result,
+        string $subject,
+        ?string $nikHash = null,
+        ?string $noticeVersion = null
+    ): void {
+        $after = ['result' => $result, 'sso_sub' => $subject, 'nik_hash' => $nikHash];
+
+        if ($noticeVersion !== null) {
+            $after['privacy_notice_version'] = $noticeVersion;
+        }
+
+        AuditLogger::record('recipient.bind', 'recipient_links', null, [], $after);
+    }
+
     /**
      * Stable subject for recipient_links. Prefer SSO sub; fall back to a
      * deterministic local key for NIK+PIN-provisioned penerima who have no sub.
      */
-    private function subjectKey(\App\Models\User $user): string
+    private function subjectKey(User $user): string
     {
-        return $user->sso_sub ?: 'local:' . $user->getKey();
+        return $user->sso_sub ?: 'local:'.$user->getKey();
     }
 
-    private function throttleKey(Request $request, \App\Models\User $user): string
+    private function throttleKey(Request $request, User $user): string
     {
-        return 'recipient-bind:' . $user->getKey() . ':' . $request->ip();
+        return 'recipient-bind:'.$user->getKey().':'.$request->ip();
     }
 
     private function namesMatch(?string $stored, string $input): bool
@@ -179,7 +234,7 @@ class RecipientLinkController extends Controller
     {
         try {
             $storedDate = Carbon::parse((string) $stored)->toDateString();
-            $inputDate  = Carbon::parse($input)->toDateString();
+            $inputDate = Carbon::parse($input)->toDateString();
         } catch (\Throwable) {
             return false;
         }

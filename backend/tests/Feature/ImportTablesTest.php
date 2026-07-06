@@ -18,7 +18,7 @@ it('membuat import batch dengan jenis dan status enum', function () {
     ]);
 
     $batch = ImportBatch::create([
-        'file' => 'imports/bansos-juni.xlsx',
+        'file' => 'imports/bansos-juni.csv',
         'jenis' => ImportJenis::Bansos,
         'uploader_id' => $uploader->id,
         'status' => ImportStatus::Uploaded,
@@ -37,7 +37,7 @@ it('membuat import batch dengan jenis dan status enum', function () {
 
 it('menyimpan import row dengan raw_json dan errors sebagai array', function () {
     $batch = ImportBatch::create([
-        'file' => 'imports/bansos-juni.xlsx',
+        'file' => 'imports/bansos-juni.csv',
         'jenis' => ImportJenis::Bansos,
         'status' => ImportStatus::Uploaded,
     ]);
@@ -58,7 +58,7 @@ it('menyimpan import row dengan raw_json dan errors sebagai array', function () 
 
 it('mengembalikan rows lewat relasi batch', function () {
     $batch = ImportBatch::create([
-        'file' => 'imports/bansos-juni.xlsx',
+        'file' => 'imports/bansos-juni.csv',
         'jenis' => ImportJenis::Bansos,
         'status' => ImportStatus::Uploaded,
     ]);

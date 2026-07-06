@@ -19,6 +19,8 @@ class StaffProgramResource extends JsonResource
             'sumber_dana' => $this->sumber_dana->value,
             'periode_mulai' => $this->periode_mulai,
             'aktif' => (bool) $this->aktif,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
         ];
     }
 }

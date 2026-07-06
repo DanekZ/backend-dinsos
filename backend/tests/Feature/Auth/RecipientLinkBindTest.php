@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Enums\UserRole;
+use App\Models\AuditLog;
 use App\Models\Individual;
 use App\Models\User;
 use App\Support\Pii\NikHasher;
@@ -47,6 +48,16 @@ function makeIndividualForBind(array $overrides = []): Individual
     return Individual::factory()->create($data);
 }
 
+function recipientBindPayload(array $overrides = []): array
+{
+    return array_merge([
+        'nik' => '6471010101900001',
+        'nama' => 'Budi Santoso',
+        'tgl_lahir' => '1990-01-01',
+        'privacy_notice_version' => config('dinsos.privacy_notice.version'),
+    ], $overrides);
+}
+
 beforeEach(function () {
     // Each test creates a fresh user via RefreshDatabase, so the throttle key
     // `recipient-bind:{userId}:{ip}` is naturally isolated per test run.
@@ -57,12 +68,9 @@ it('binds a matching penerima to their bansos record', function () {
     $user = actingAsPenerima('sso-sub-budi');
     makeIndividualForBind();
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
         'nama' => 'budi santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
-
+    ]));
     $response->assertOk()
         ->assertJsonPath('message', 'Akun berhasil ditautkan dengan data bansos Anda.');
 
@@ -73,19 +81,19 @@ it('binds a matching penerima to their bansos record', function () {
         'linked_via' => 'manual',
     ]);
 
-    $link = DB::table('recipient_links')->where('sso_sub', 'sso-sub-budi')->first();
-    expect($link->verified_at)->not->toBeNull();
+    expect(DB::table('recipient_links')->where('sso_sub', 'sso-sub-budi')->value('verified_at'))
+        ->not->toBeNull();
+    expect(AuditLog::where('action', 'recipient.bind')->latest('id')->first()->after_json)
+        ->toMatchArray(['privacy_notice_version' => 'draft-pdp-2026-06']);
 });
 
 it('rejects a name mismatch with a generic message and no field leak', function () {
     actingAsPenerima();
     makeIndividualForBind();
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
         'nama' => 'Orang Lain',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    ]));
 
     $response->assertStatus(422)
         ->assertJsonPath('message', 'Data yang Anda masukkan tidak cocok dengan data bansos. Periksa kembali NIK, nama, dan tanggal lahir Anda.');
@@ -101,11 +109,9 @@ it('rejects a tgl_lahir mismatch with the same generic message', function () {
     actingAsPenerima();
     makeIndividualForBind();
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
         'tgl_lahir' => '1991-12-31',
-    ]);
+    ]));
 
     $response->assertStatus(422)
         ->assertJsonPath('message', 'Data yang Anda masukkan tidak cocok dengan data bansos. Periksa kembali NIK, nama, dan tanggal lahir Anda.');
@@ -118,11 +124,9 @@ it('rejects an unknown NIK with the same generic message (no enumeration)', func
     actingAsPenerima();
     makeIndividualForBind();
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
         'nik' => '9999999999999999',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    ]));
 
     $response->assertStatus(422)
         ->assertJsonPath('message', 'Data yang Anda masukkan tidak cocok dengan data bansos. Periksa kembali NIK, nama, dan tanggal lahir Anda.');
@@ -144,11 +148,7 @@ it('rejects when this user is already linked', function () {
         'updated_at' => now(),
     ]);
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload());
 
     $response->assertStatus(409)
         ->assertJsonPath('message', 'Akun Anda sudah ditautkan dengan data bansos.');
@@ -167,11 +167,7 @@ it('rejects when the bansos record is already claimed by another user', function
         'updated_at' => now(),
     ]);
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload());
 
     $response->assertStatus(409)
         ->assertJsonPath('message', 'Data bansos ini sudah ditautkan dengan akun lain.');
@@ -191,7 +187,19 @@ it('validates the request body', function () {
     ]);
 
     $response->assertStatus(422)
-        ->assertJsonValidationErrors(['nik', 'nama', 'tgl_lahir']);
+        ->assertJsonValidationErrors(['nik', 'nama', 'tgl_lahir', 'privacy_notice_version']);
+});
+
+it('requires the current privacy notice version before binding', function () {
+    actingAsPenerima();
+    makeIndividualForBind();
+
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
+        'privacy_notice_version' => 'draft-lama',
+    ]));
+
+    $response->assertStatus(422)
+        ->assertJsonValidationErrors(['privacy_notice_version']);
 });
 
 it('rate-limits after too many failed attempts and locks out', function () {
@@ -200,19 +208,13 @@ it('rate-limits after too many failed attempts and locks out', function () {
 
     // 5 wrong attempts are allowed (each returns 422 generic mismatch).
     for ($i = 0; $i < 5; $i++) {
-        $this->postJson('/api/auth/recipient/bind', [
-            'nik' => '6471010101900001',
+        $this->postJson('/api/auth/recipient/bind', recipientBindPayload([
             'nama' => 'Salah Nama',
-            'tgl_lahir' => '1990-01-01',
-        ])->assertStatus(422);
+        ]))->assertStatus(422);
     }
 
     // 6th attempt is locked out, even with correct data.
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload());
 
     $response->assertStatus(429)
         ->assertJsonPath('message', 'Terlalu banyak percobaan. Coba lagi nanti.');
@@ -230,11 +232,7 @@ it('rejects staff tokens (wrong ability) from binding', function () {
     Sanctum::actingAs($staff, ['staff']);
     makeIndividualForBind();
 
-    $response = $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ]);
+    $response = $this->postJson('/api/auth/recipient/bind', recipientBindPayload());
 
     $response->assertStatus(403);
 });
@@ -242,9 +240,5 @@ it('rejects staff tokens (wrong ability) from binding', function () {
 it('requires authentication', function () {
     makeIndividualForBind();
 
-    $this->postJson('/api/auth/recipient/bind', [
-        'nik' => '6471010101900001',
-        'nama' => 'Budi Santoso',
-        'tgl_lahir' => '1990-01-01',
-    ])->assertStatus(401);
+    $this->postJson('/api/auth/recipient/bind', recipientBindPayload())->assertStatus(401);
 });

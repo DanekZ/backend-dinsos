@@ -1,38 +1,90 @@
 import {
   createRouter,
   createWebHistory,
+  type NavigationGuardReturn,
   type Router,
+  type RouteLocationNormalized,
   type RouteRecordRaw,
 } from 'vue-router'
 import AppLayout from '@/layouts/AppLayout.vue'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import PublicLayout from '@/layouts/PublicLayout.vue'
-import PublicDashboardView from '@/views/public/PublicDashboardView.vue'
+import WargaLayout from '@/layouts/WargaLayout.vue'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
   interface RouteMeta {
     requiresAuth?: boolean
     roles?: string[]
+    // Marks the audience so the guard routes guests correctly.
+    audience?: 'public' | 'warga' | 'staff'
   }
 }
 
 export const routes: RouteRecordRaw[] = [
+  // ---- PUBLIC (no auth) ----
   {
     path: '/',
     component: PublicLayout,
+    meta: { audience: 'public' },
     children: [
       {
         path: '',
-        name: 'public-dashboard',
-        component: PublicDashboardView,
-        meta: {},
+        name: 'public.dashboard',
+        component: () => import('@/views/public/PublicDashboardView.vue'),
+      },
+      {
+        path: 'data-penerima',
+        name: 'public.penerima',
+        component: () => import('@/views/public/PublicPenerimaView.vue'),
       },
     ],
   },
+
+  // ---- GUEST WARGA (login + SSO callback; no layout chrome) ----
+  {
+    path: '/masuk',
+    name: 'warga.login',
+    meta: { audience: 'warga' },
+    component: () => import('@/views/warga/WargaLoginView.vue'),
+  },
+  {
+    path: '/auth/sso/callback',
+    name: 'warga.sso-callback',
+    meta: { audience: 'warga' },
+    component: () => import('@/views/warga/SsoCallbackView.vue'),
+  },
+
+  // ---- WARGA (role: penerima) ----
+  {
+    path: '/warga',
+    component: WargaLayout,
+    meta: { requiresAuth: true, roles: ['penerima'], audience: 'warga' },
+    children: [
+      { path: '', redirect: '/warga/cek-status' },
+      {
+        path: 'cek-status',
+        name: 'warga.cek-status',
+        component: () => import('@/views/warga/CekStatusView.vue'),
+      },
+      {
+        path: 'tautkan',
+        name: 'warga.bind',
+        component: () => import('@/views/warga/BindView.vue'),
+      },
+      {
+        path: 'pin',
+        name: 'warga.set-pin',
+        component: () => import('@/views/warga/SetPinView.vue'),
+      },
+    ],
+  },
+
+  // ---- STAFF (existing; login + dashboard) ----
   {
     path: '/login',
     component: AuthLayout,
+    meta: { audience: 'staff' },
     children: [
       {
         path: '',
@@ -42,16 +94,23 @@ export const routes: RouteRecordRaw[] = [
     ],
   },
   {
-    path: '/',
+    path: '/dashboard',
     component: AppLayout,
-    meta: { requiresAuth: true },
+    meta: { requiresAuth: true, audience: 'staff' },
     children: [
-      { path: '', redirect: '/dashboard' },
+      { path: '', redirect: '/dashboard/home' },
       {
-        path: 'dashboard',
+        path: 'home',
         name: 'dashboard',
         component: () => import('@/views/DashboardView.vue'),
       },
+    ],
+  },
+  {
+    path: '/',
+    component: AppLayout,
+    meta: { requiresAuth: true, audience: 'staff' },
+    children: [
       {
         path: 'households',
         name: 'households.list',
@@ -167,47 +226,63 @@ export const routes: RouteRecordRaw[] = [
       },
     ],
   },
+
+  // ---- Catch-all: send to the public beranda ----
   {
     path: '/:pathMatch(.*)*',
-    redirect: '/dashboard',
+    redirect: '/',
   },
 ]
 
+// Where an authenticated user should land by role.
+function homeFor(role: string | undefined): string {
+  return role === 'penerima' ? '/warga/cek-status' : '/dashboard'
+}
+
+type AuthStore = ReturnType<typeof useAuthStore>
+
+async function restoreUser(to: RouteLocationNormalized, auth: AuthStore) {
+  if (!auth.token || auth.user) return undefined
+  try {
+    await auth.fetchMe()
+  } catch {
+    await auth.logout()
+    return to.path === '/login' ? true : { path: '/login' }
+  }
+}
+
+function guardGuestWarga(to: RouteLocationNormalized, auth: AuthStore): NavigationGuardReturn {
+  if (to.meta.audience !== 'warga' || to.meta.requiresAuth) return undefined
+  return auth.isAuthenticated ? { path: homeFor(auth.user?.role) } : true
+}
+
+function guardAuthenticated(to: RouteLocationNormalized, auth: AuthStore): NavigationGuardReturn {
+  const audience = to.meta.audience
+  if (auth.isAuthenticated && to.name === 'login') return { path: homeFor(auth.user?.role) }
+  if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    return { path: audience === 'warga' ? '/masuk' : '/login' }
+  }
+  if (auth.isPenerima && audience === 'staff') return { path: '/forbidden' }
+  if (auth.isStaff && audience === 'warga') return { path: '/dashboard' }
+  if (to.meta.roles && !auth.hasRole(...to.meta.roles)) return { path: '/forbidden' }
+  return undefined
+}
+
+async function guardRoute(to: RouteLocationNormalized): Promise<NavigationGuardReturn> {
+  const auth = useAuthStore()
+  const restored = await restoreUser(to, auth)
+  if (restored !== undefined) return restored
+  if (to.name === 'forbidden' || to.meta.audience === 'public') return true
+
+  const guestWarga = guardGuestWarga(to, auth)
+  if (guestWarga !== undefined) return guestWarga
+
+  const authed = guardAuthenticated(to, auth)
+  return authed === undefined ? true : authed
+}
+
 export function attachGuards(router: Router): void {
-  router.beforeEach(async (to) => {
-    const auth = useAuthStore()
-
-    // If token is present but user is null, try to restore user via fetchMe
-    if (auth.token && !auth.user) {
-      try {
-        await auth.fetchMe()
-      } catch {
-        // fetchMe failed (e.g. expired token) — clear auth state
-        await auth.logout()
-        if (to.path !== '/login') {
-          return { path: '/login' }
-        }
-        return true
-      }
-    }
-
-    // Authenticated user trying to visit login → redirect to dashboard
-    if (auth.isAuthenticated && to.name === 'login') {
-      return { path: '/dashboard' }
-    }
-
-    // Protected route but not authenticated → redirect to login
-    if (to.meta.requiresAuth && !auth.isAuthenticated) {
-      return { path: '/login' }
-    }
-
-    // Route requires specific roles and user doesn't have them → forbidden
-    if (to.meta.roles && !auth.hasRole(...to.meta.roles)) {
-      return { path: '/forbidden' }
-    }
-
-    return true
-  })
+  router.beforeEach((to) => guardRoute(to))
 }
 
 const router = createRouter({

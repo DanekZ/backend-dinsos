@@ -124,7 +124,7 @@ it('StaffProgramResource emits enum values', function () {
         'jenis' => 'pkh',
         'sumber_dana' => 'apbn',
         'aktif' => true,
-    ])->and($data)->toHaveKey('periode_mulai');
+    ])->and($data)->toHaveKeys(['periode_mulai', 'created_at', 'updated_at']);
 });
 
 it('StaffDisbursementResource emits nested program and status value', function () {

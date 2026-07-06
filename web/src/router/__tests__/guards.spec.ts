@@ -61,17 +61,17 @@ describe('router guards', () => {
     const router = makeRouter()
     await router.push('/login')
     await router.isReady()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(router.currentRoute.value.path).toBe('/dashboard/home')
   })
 
-  it('redirects unknown paths to /dashboard via catch-all', async () => {
+  it('redirects unknown paths to the public beranda via catch-all', async () => {
     const auth = useAuthStore()
     auth.token = 'tok-synthetic'
     auth.user = { id: 3, nama: 'Admin Uji', email: 'admin@example.test', role: 'admin' }
     const router = makeRouter()
     await router.push('/jalan-tidak-ada')
     await router.isReady()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(router.currentRoute.value.path).toBe('/')
   })
 
   it('fetchMe success restores user and navigation continues to protected route', async () => {
@@ -87,7 +87,7 @@ describe('router guards', () => {
     await router.isReady()
     expect(auth.fetchMe).toHaveBeenCalledOnce()
     expect(auth.logout).not.toHaveBeenCalled()
-    expect(router.currentRoute.value.path).toBe('/dashboard')
+    expect(router.currentRoute.value.path).toBe('/dashboard/home')
   })
 
   it('fetchMe failure calls logout and redirects to /login', async () => {
@@ -102,5 +102,74 @@ describe('router guards', () => {
     expect(auth.fetchMe).toHaveBeenCalled()
     expect(auth.logout).toHaveBeenCalled()
     expect(router.currentRoute.value.path).toBe('/login')
+  })
+
+  it('lets a guest view the public beranda at /', async () => {
+    const router = makeRouter()
+    await router.push('/')
+    await router.isReady()
+    expect(router.currentRoute.value.name).toBe('public.dashboard')
+    expect(router.currentRoute.value.path).toBe('/')
+  })
+
+  it('lets a guest view /data-penerima without auth', async () => {
+    const router = makeRouter()
+    await router.push('/data-penerima')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/data-penerima')
+  })
+
+  it('lets a guest reach the warga login at /masuk', async () => {
+    const router = makeRouter()
+    await router.push('/masuk')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/masuk')
+  })
+
+  it('redirects an unauthenticated user from a warga route to /masuk (not /login)', async () => {
+    const router = makeRouter()
+    await router.push('/warga/cek-status')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/masuk')
+  })
+
+  it('allows a penerima to reach /warga/cek-status', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-warga'
+    auth.user = { id: 60, nama: 'Warga Uji', role: 'penerima' }
+    const router = makeRouter()
+    await router.push('/warga/cek-status')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/warga/cek-status')
+  })
+
+  it('blocks a penerima from a staff route (/households) with /forbidden', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-warga'
+    auth.user = { id: 61, nama: 'Warga Uji', role: 'penerima' }
+    const router = makeRouter()
+    await router.push('/households')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/forbidden')
+  })
+
+  it('sends a staff user hitting a warga route back to /dashboard', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-staff'
+    auth.user = { id: 62, nama: 'Admin Uji', email: 'a@example.test', role: 'admin' }
+    const router = makeRouter()
+    await router.push('/warga/cek-status')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/dashboard/home')
+  })
+
+  it('redirects an authenticated penerima away from /masuk to /warga/cek-status', async () => {
+    const auth = useAuthStore()
+    auth.token = 'tok-warga'
+    auth.user = { id: 63, nama: 'Warga Uji', role: 'penerima' }
+    const router = makeRouter()
+    await router.push('/masuk')
+    await router.isReady()
+    expect(router.currentRoute.value.path).toBe('/warga/cek-status')
   })
 })

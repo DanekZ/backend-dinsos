@@ -7,6 +7,7 @@ use App\Http\Requests\Staff\StoreBansosProgramRequest;
 use App\Http\Requests\Staff\UpdateBansosProgramRequest;
 use App\Http\Resources\Staff\StaffProgramResource;
 use App\Models\BansosProgram;
+use App\Services\PublicPortal\PublicAggregateCache;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,20 +35,8 @@ class BansosProgramController extends Controller
     {
         $program = BansosProgram::create($request->validated());
 
-        AuditLogger::record(
-            'program.create',
-            'BansosProgram',
-            $program->id,
-            [],
-            [
-                'id'           => $program->id,
-                'nama'         => $program->nama,
-                'jenis'        => $program->jenis->value,
-                'sumber_dana'  => $program->sumber_dana->value,
-                'periode_mulai' => $program->periode_mulai?->format('Y-m-d'),
-                'aktif'        => $program->aktif,
-            ],
-        );
+        AuditLogger::record('program.create', 'BansosProgram', $program->id, [], $this->snapshot($program));
+        app(PublicAggregateCache::class)->forgetAll();
 
         return (new StaffProgramResource($program))
             ->response()
@@ -56,58 +45,39 @@ class BansosProgramController extends Controller
 
     public function update(UpdateBansosProgramRequest $request, BansosProgram $bansosProgram): StaffProgramResource
     {
-        $before = [
-            'id'           => $bansosProgram->id,
-            'nama'         => $bansosProgram->nama,
-            'jenis'        => $bansosProgram->jenis->value,
-            'sumber_dana'  => $bansosProgram->sumber_dana->value,
-            'periode_mulai' => $bansosProgram->periode_mulai?->format('Y-m-d'),
-            'aktif'        => $bansosProgram->aktif,
-        ];
+        $before = $this->snapshot($bansosProgram);
 
         $bansosProgram->update($request->validated());
         $bansosProgram->refresh();
 
-        AuditLogger::record(
-            'program.update',
-            'BansosProgram',
-            $bansosProgram->id,
-            $before,
-            [
-                'id'           => $bansosProgram->id,
-                'nama'         => $bansosProgram->nama,
-                'jenis'        => $bansosProgram->jenis->value,
-                'sumber_dana'  => $bansosProgram->sumber_dana->value,
-                'periode_mulai' => $bansosProgram->periode_mulai?->format('Y-m-d'),
-                'aktif'        => $bansosProgram->aktif,
-            ],
-        );
+        AuditLogger::record('program.update', 'BansosProgram', $bansosProgram->id, $before, $this->snapshot($bansosProgram));
+        app(PublicAggregateCache::class)->forgetAll();
 
         return new StaffProgramResource($bansosProgram);
     }
 
     public function destroy(BansosProgram $bansosProgram): JsonResponse
     {
-        $before = [
-            'id'           => $bansosProgram->id,
-            'nama'         => $bansosProgram->nama,
-            'jenis'        => $bansosProgram->jenis->value,
-            'sumber_dana'  => $bansosProgram->sumber_dana->value,
-            'periode_mulai' => $bansosProgram->periode_mulai?->format('Y-m-d'),
-            'aktif'        => $bansosProgram->aktif,
-        ];
+        $before = $this->snapshot($bansosProgram);
         $id = $bansosProgram->id;
 
         $bansosProgram->delete();
 
-        AuditLogger::record(
-            'program.delete',
-            'BansosProgram',
-            $id,
-            $before,
-            [],
-        );
+        AuditLogger::record('program.delete', 'BansosProgram', $id, $before, []);
+        app(PublicAggregateCache::class)->forgetAll();
 
         return response()->json(['message' => 'Program bansos berhasil dihapus.']);
+    }
+
+    private function snapshot(BansosProgram $program): array
+    {
+        return [
+            'id' => $program->id,
+            'nama' => $program->nama,
+            'jenis' => $program->jenis->value,
+            'sumber_dana' => $program->sumber_dana->value,
+            'periode_mulai' => $program->periode_mulai?->format('Y-m-d'),
+            'aktif' => $program->aktif,
+        ];
     }
 }

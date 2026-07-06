@@ -7,6 +7,7 @@ use App\Http\Requests\Staff\StoreHouseholdRequest;
 use App\Http\Requests\Staff\UpdateHouseholdRequest;
 use App\Http\Resources\Staff\StaffHouseholdResource;
 use App\Models\Household;
+use App\Services\PublicPortal\PublicAggregateCache;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -42,13 +43,9 @@ class HouseholdController extends Controller
 
     public function store(StoreHouseholdRequest $request): JsonResponse
     {
-        $household = new Household();
-        $household->no_kk = $request->validated('no_kk');
-        $household->alamat = $request->validated('alamat');
-        $household->kelurahan_id = $request->validated('kelurahan_id');
-        $household->desil = $request->validated('desil');
+        $household = new Household;
+        $this->fillHousehold($household, $request->validated());
         $household->save();
-
         AuditLogger::record(
             'household.create',
             'households',
@@ -58,7 +55,7 @@ class HouseholdController extends Controller
         );
 
         $household->load('kelurahan');
-
+        app(PublicAggregateCache::class)->forgetAll();
         return (new StaffHouseholdResource($household))
             ->response()
             ->setStatusCode(201);
@@ -68,10 +65,7 @@ class HouseholdController extends Controller
     {
         $before = $this->auditSnapshot($household);
 
-        $household->no_kk = $request->validated('no_kk');
-        $household->alamat = $request->validated('alamat');
-        $household->kelurahan_id = $request->validated('kelurahan_id');
-        $household->desil = $request->validated('desil');
+        $this->fillHousehold($household, $request->validated());
         $household->save();
 
         AuditLogger::record(
@@ -83,6 +77,7 @@ class HouseholdController extends Controller
         );
 
         $household->load('kelurahan');
+        app(PublicAggregateCache::class)->forgetAll();
 
         return new StaffHouseholdResource($household);
     }
@@ -100,8 +95,17 @@ class HouseholdController extends Controller
             $before,
             [],
         );
+        app(PublicAggregateCache::class)->forgetAll();
 
         return response()->json(null, 204);
+    }
+
+    private function fillHousehold(Household $household, array $data): void
+    {
+        $household->no_kk = $data['no_kk'];
+        $household->alamat = $data['alamat'];
+        $household->kelurahan_id = $data['kelurahan_id'];
+        $household->desil = $data['desil'];
     }
 
     /**
@@ -111,10 +115,10 @@ class HouseholdController extends Controller
     private function auditSnapshot(Household $h): array
     {
         return [
-            'id'               => $h->id,
-            'no_kk_hash'       => $h->no_kk_hash,   // non-reversible identifier
-            'kelurahan_id'     => $h->kelurahan_id,
-            'desil'            => $h->desil,
+            'id' => $h->id,
+            'no_kk_hash' => $h->no_kk_hash,   // non-reversible identifier
+            'kelurahan_id' => $h->kelurahan_id,
+            'desil' => $h->desil,
             'source_import_id' => $h->source_import_id,
         ];
     }

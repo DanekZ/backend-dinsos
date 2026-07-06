@@ -10,8 +10,8 @@ use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\Response;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Http\Response;
 
 class UserController extends Controller
 {
@@ -32,19 +32,9 @@ class UserController extends Controller
     public function store(StoreUserRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $user = new User;
 
-        $user = new User();
-        $user->nama = $data['nama'];
-        $user->email = $data['email'];
-        $user->role = $data['role'];
-        $user->aktif = $data['aktif'] ?? true;
-        $user->kelurahan_scope_id = $data['kelurahan_scope_id'] ?? null;
-
-        if (isset($data['password']) && $data['password'] !== null) {
-            // The model's 'hashed' cast auto-hashes the plaintext value on assignment.
-            $user->password = $data['password'];
-        }
-
+        $this->fillUser($user, $data);
         $user->save();
 
         AuditLogger::record('user.create', 'users', $user->id, [], $this->auditSnapshot($user));
@@ -59,26 +49,7 @@ class UserController extends Controller
         $data = $request->validated();
         $before = $this->auditSnapshot($user);
 
-        if (array_key_exists('nama', $data)) {
-            $user->nama = $data['nama'];
-        }
-        if (array_key_exists('email', $data)) {
-            $user->email = $data['email'];
-        }
-        if (array_key_exists('role', $data)) {
-            $user->role = $data['role'];
-        }
-        if (array_key_exists('aktif', $data)) {
-            $user->aktif = $data['aktif'];
-        }
-        if (array_key_exists('kelurahan_scope_id', $data)) {
-            $user->kelurahan_scope_id = $data['kelurahan_scope_id'];
-        }
-        if (array_key_exists('password', $data) && $data['password'] !== null) {
-            // The model's 'hashed' cast auto-hashes the plaintext value on assignment.
-            $user->password = $data['password'];
-        }
-
+        $this->fillUser($user, $data);
         $user->save();
 
         AuditLogger::record('user.update', 'users', $user->id, $before, $this->auditSnapshot($user));
@@ -102,6 +73,22 @@ class UserController extends Controller
         AuditLogger::record('user.delete', 'users', $id, $before, []);
 
         return response()->noContent();
+    }
+
+    private function fillUser(User $user, array $data): void
+    {
+        foreach ($this->userFillableKeys() as $key) {
+            if (array_key_exists($key, $data)) {
+                $user->{$key} = $data[$key];
+            }
+        }
+
+        $user->aktif = $data['aktif'] ?? $user->aktif ?? true;
+    }
+
+    private function userFillableKeys(): array
+    {
+        return ['nama', 'email', 'role', 'kelurahan_scope_id', 'password'];
     }
 
     /**

@@ -20,8 +20,7 @@ class StaffDisbursementResource extends JsonResource
             'id' => $this->id,
             'program_id' => $this->program_id,
             'program' => $this->program === null ? null : [
-                'id' => $this->program->id,
-                'nama' => $this->program->nama,
+                'id' => $this->program->id, 'nama' => $this->program->nama,
             ],
             'individual_id' => $this->individual_id,
             'household_id' => $this->household_id,

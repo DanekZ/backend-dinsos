@@ -95,4 +95,67 @@ describe('useAuthStore', () => {
     const store = useAuthStore()
     expect(store.hasRole('admin')).toBe(false)
   })
+
+  it('loginPin stores a penerima token + user and persists token', async () => {
+    mockedApi.post.mockResolvedValueOnce({
+      data: {
+        token: 'pin-tok-77',
+        user: { id: 51, nama: 'Warga Uji', role: 'penerima' },
+      },
+    })
+
+    const store = useAuthStore()
+    await store.loginPin('6471010101010001', '123456')
+
+    expect(mockedApi.post).toHaveBeenCalledWith('/auth/pin/login', {
+      nik: '6471010101010001',
+      pin: '123456',
+    })
+    expect(store.token).toBe('pin-tok-77')
+    expect(store.user?.nama).toBe('Warga Uji')
+    expect(store.user?.role).toBe('penerima')
+    expect(store.isAuthenticated).toBe(true)
+    expect(store.isPenerima).toBe(true)
+    expect(store.isStaff).toBe(false)
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('pin-tok-77')
+  })
+
+  it('startSso returns the authorize_url from the API', async () => {
+    mockedApi.get.mockResolvedValueOnce({
+      data: { authorize_url: 'https://sso.bontang.test/oauth/authorize?client_id=dinsos&state=abc' },
+    })
+
+    const store = useAuthStore()
+    const url = await store.startSso()
+
+    expect(mockedApi.get).toHaveBeenCalledWith('/auth/sso/redirect', {
+      params: { mode: 'json' },
+    })
+    expect(url).toBe('https://sso.bontang.test/oauth/authorize?client_id=dinsos&state=abc')
+  })
+
+  it('setTokenFromCallback stores the token then loads the user via fetchMe', async () => {
+    mockedApi.get.mockResolvedValueOnce({
+      data: { user: { id: 52, nama: 'Warga SSO', role: 'penerima' } },
+    })
+
+    const store = useAuthStore()
+    await store.setTokenFromCallback('sso-tok-99')
+
+    expect(store.token).toBe('sso-tok-99')
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('sso-tok-99')
+    expect(mockedApi.get).toHaveBeenCalledWith('/auth/me')
+    expect(store.user?.nama).toBe('Warga SSO')
+    expect(store.isPenerima).toBe(true)
+  })
+
+  it('isStaff is true for staff roles and false for penerima', () => {
+    const store = useAuthStore()
+    store.user = { id: 1, nama: 'Op', role: 'operator' } as never
+    expect(store.isStaff).toBe(true)
+    expect(store.isPenerima).toBe(false)
+    store.user = { id: 2, nama: 'Warga', role: 'penerima' } as never
+    expect(store.isStaff).toBe(false)
+    expect(store.isPenerima).toBe(true)
+  })
 })

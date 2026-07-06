@@ -6,4 +6,6 @@ node_modules/
 
 # local claude scratch
 .claude/
+.superpowers/
+.wrangler/
 backend/database/schema/

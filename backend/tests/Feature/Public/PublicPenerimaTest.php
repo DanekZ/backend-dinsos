@@ -54,6 +54,12 @@ it('returns masked rows and never exposes plaintext PII', function () {
         ->assertJsonPath('data.0.program', 'PKH');
 });
 
+it('does not add public cache headers to the penerima list', function () {
+    $response = getJson('/api/public/penerima');
+
+    expect($response->headers->get('Cache-Control') ?? '')->not->toContain('s-maxage');
+});
+
 it('exposes pagination metadata', function () {
     $kelurahan = Kelurahan::factory()->create();
     $program = BansosProgram::factory()->create();

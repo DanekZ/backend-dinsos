@@ -1,13 +1,17 @@
 import { defineStore } from 'pinia'
 import { api, TOKEN_KEY } from '@/lib/api'
 
-export type Role = 'admin' | 'operator' | 'viewer'
+export type StaffRole = 'admin' | 'operator' | 'viewer'
+export type Role = StaffRole | 'penerima'
+
+export const STAFF_ROLES: StaffRole[] = ['admin', 'operator', 'viewer']
 
 export interface AuthUser {
   id: number
   nama: string
-  email: string
   role: Role
+  // Staff users carry an email; penerima (warga) users do not.
+  email?: string
 }
 
 interface AuthState {
@@ -23,6 +27,9 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isAuthenticated: (state): boolean => !!state.token,
+    isStaff: (state): boolean =>
+      !!state.user && (STAFF_ROLES as string[]).includes(state.user.role),
+    isPenerima: (state): boolean => state.user?.role === 'penerima',
     hasRole:
       (state) =>
       (...roles: string[]): boolean =>
@@ -38,6 +45,32 @@ export const useAuthStore = defineStore('auth', {
       this.token = data.token
       this.user = data.user
       localStorage.setItem(TOKEN_KEY, data.token)
+    },
+
+    // Warga (penerima) login via NIK + PIN.
+    async loginPin(nik: string, pin: string): Promise<void> {
+      const { data } = await api.post<{ token: string; user: AuthUser }>('/auth/pin/login', {
+        nik,
+        pin,
+      })
+      this.token = data.token
+      this.user = data.user
+      localStorage.setItem(TOKEN_KEY, data.token)
+    },
+
+    // Ask the backend for the SSO authorize URL (JSON mode for the SPA).
+    async startSso(): Promise<string> {
+      const { data } = await api.get<{ authorize_url: string }>('/auth/sso/redirect', {
+        params: { mode: 'json' },
+      })
+      return data.authorize_url
+    },
+
+    // Called on the SSO callback page: persist the minted token, then load the user.
+    async setTokenFromCallback(token: string): Promise<void> {
+      this.token = token
+      localStorage.setItem(TOKEN_KEY, token)
+      await this.fetchMe()
     },
 
     async logout(): Promise<void> {

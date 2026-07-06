@@ -20,33 +20,45 @@ class UserProvisioner
      */
     public function fromClaims(array $claims): User
     {
+        $sub = $this->subFromClaims($claims);
+
+        $email = $this->normalizeEmail($claims['email'] ?? null);
+        $nama = $this->resolveNama($claims, $email, $sub);
+        $user = $this->findOrCreateUser($sub);
+
+        $user->email = $email;
+        $user->nama = $nama;
+        $user->save();
+
+        return $user;
+    }
+
+    /** @param array<string, mixed> $claims */
+    private function subFromClaims(array $claims): string
+    {
         $sub = $claims['sub'] ?? null;
 
         if (! is_string($sub) || $sub === '') {
             throw new \InvalidArgumentException('SSO claims must include a non-empty sub.');
         }
 
-        $email = $this->normalizeEmail($claims['email'] ?? null);
-        $nama = $this->resolveNama($claims, $email, $sub);
+        return $sub;
+    }
 
+    private function findOrCreateUser(string $sub): User
+    {
         $user = User::where('sso_sub', $sub)->first();
 
-        if ($user === null) {
-            $defaultRole = UserRole::from((string) config('sso.default_new_user_role', 'penerima'));
+        return $user ?? $this->newUser($sub);
+    }
 
-            $user = new User();
-            $user->sso_sub = $sub;
-            $user->role = $defaultRole; // NEVER derived from claims.
-            $user->aktif = true;
-            $user->password = null; // SSO principals have no local password.
-        }
-
-        // Refresh identity attributes on every login. Role is intentionally
-        // NOT reassigned here so admin-managed authorization is preserved.
-        $user->email = $email;
-        $user->nama = $nama;
-
-        $user->save();
+    private function newUser(string $sub): User
+    {
+        $user = new User;
+        $user->sso_sub = $sub;
+        $user->role = UserRole::from((string) config('sso.default_new_user_role', 'penerima'));
+        $user->aktif = true;
+        $user->password = null;
 
         return $user;
     }

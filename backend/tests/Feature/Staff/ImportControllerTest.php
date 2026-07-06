@@ -16,16 +16,15 @@ use Illuminate\Support\Facades\Storage;
 
 use function Pest\Laravel\actingAs;
 use function Pest\Laravel\getJson;
-use function Pest\Laravel\postJson;
 
 uses(RefreshDatabase::class);
 
 function bansosCsvFile(): UploadedFile
 {
     $csv = "nik,nama,tgl_lahir,desil,kelurahan\n"
-        . "1234567890123456,Budi Santoso,1990-01-01,3,Bontang Kuala\n"
-        . "2234567890123456,Siti Aminah,1985-05-12,7,Bontang Kuala\n"
-        . "999,Data Salah,1990-01-01,3,Bontang Kuala\n";
+        ."1234567890123456,Budi Santoso,1990-01-01,3,Bontang Kuala\n"
+        ."2234567890123456,Siti Aminah,1985-05-12,7,Bontang Kuala\n"
+        ."999,Data Salah,1990-01-01,3,Bontang Kuala\n";
 
     return UploadedFile::fake()->createWithContent('bansos.csv', $csv);
 }
@@ -45,6 +44,12 @@ function seedKelurahan(): void
 {
     $kec = Kecamatan::create(['nama' => 'Bontang Utara']);
     Kelurahan::create(['kecamatan_id' => $kec->id, 'nama' => 'Bontang Kuala']);
+}
+
+function seedCommittedRows(ImportBatch $batch): void
+{
+    ImportRow::create(['import_id' => $batch->id, 'row_no' => 1, 'raw_json' => ['nik' => '1234567890123456'], 'errors' => [], 'is_valid' => true]);
+    ImportRow::create(['import_id' => $batch->id, 'row_no' => 2, 'raw_json' => ['nik' => '2234567890123456'], 'errors' => [], 'is_valid' => true]);
 }
 
 it('mengunggah file membuat ImportBatch status Uploaded dan menyimpan file', function () {
@@ -80,6 +85,21 @@ it('menolak unggah file tanpa jenis dengan pesan Bahasa Indonesia', function () 
         ->assertJsonPath('errors.jenis.0', 'Jenis impor wajib diisi.');
 });
 
+it('menolak unggah xlsx karena impor saat ini CSV-only', function () {
+    Storage::fake('local');
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+    $xlsx = UploadedFile::fake()->create('bansos.xlsx', 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+    $response = actingAs($operator, 'sanctum')->postJson('/api/staff/imports', [
+        'file' => $xlsx,
+        'jenis' => 'bansos',
+        'mapping' => importMapping(),
+    ]);
+
+    $response->assertStatus(422)
+        ->assertJsonPath('errors.file.0', 'Berkas impor harus berformat CSV.');
+});
+
 it('stage menghasilkan preview dengan hitungan 2 ok / 1 error', function () {
     Storage::fake('local');
     seedKelurahan();
@@ -102,6 +122,26 @@ it('stage menghasilkan preview dengan hitungan 2 ok / 1 error', function () {
         ->assertJsonPath('data.ok_rows', 2)
         ->assertJsonPath('data.error_rows', 1);
 
+    expect(ImportRow::where('import_id', $batchId)->count())->toBe(3);
+});
+
+it('stage membaca upload dan mapping dari disk import terkonfigurasi', function () {
+    config(['dinsos.import_disk' => 'imports-test']);
+    Storage::fake('imports-test');
+    seedKelurahan();
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+
+    $upload = actingAs($operator, 'sanctum')->postJson('/api/staff/imports', [
+        'file' => bansosCsvFile(), 'jenis' => 'bansos', 'mapping' => importMapping(),
+    ])->assertCreated();
+
+    $batchId = $upload->json('data.id');
+    $batch = ImportBatch::findOrFail($batchId);
+    Storage::disk('imports-test')->assertExists($batch->file);
+    Storage::disk('imports-test')->assertExists("imports/mappings/batch-{$batchId}.json");
+
+    actingAs($operator, 'sanctum')->postJson("/api/staff/imports/{$batchId}/stage")
+        ->assertOk()->assertJsonPath('data.total_rows', 3);
     expect(ImportRow::where('import_id', $batchId)->count())->toBe(3);
 });
 
@@ -244,10 +284,7 @@ it('stage mengembalikan 422 dan tidak menghapus baris jika batch sudah Committed
         'error_rows' => 0,
     ]);
 
-    // Create some existing rows for the committed batch
-    ImportRow::create(['import_id' => $batch->id, 'row_no' => 1, 'raw_json' => ['nik' => '1234567890123456'], 'errors' => [], 'is_valid' => true]);
-    ImportRow::create(['import_id' => $batch->id, 'row_no' => 2, 'raw_json' => ['nik' => '2234567890123456'], 'errors' => [], 'is_valid' => true]);
-
+    seedCommittedRows($batch);
     $rowCountBefore = ImportRow::where('import_id', $batch->id)->count();
 
     $response = actingAs($operator, 'sanctum')

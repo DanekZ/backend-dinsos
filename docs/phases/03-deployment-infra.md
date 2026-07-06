@@ -1,0 +1,77 @@
+# Phase 03 - Deployment + Infrastructure
+
+> **Memblok rilis: Ya.** Status: CI + Docker/compose awal ada; Pages staging static hidup; API staging belum; readiness gate tersedia.
+
+## Target
+
+| Komponen | Target | Status |
+|---|---|---|
+| Backend | Docker, region Indonesia/PDN, queue worker, scheduler | Docker/compose awal + staging workflow tersedia; runtime smoke command tersedia; template evidence tersedia |
+| Web | Vue static build ke Cloudflare Pages | Pages project hidup; CI deploy opt-in; API base staging belum |
+| Mobile | Flutter internal track | Belum, Phase 02 |
+| Storage | Cloudflare R2 untuk import/laporan | Disk config siap; R2 belum |
+| CI/CD | GitHub Actions test/build/deploy staging | CI awal ada; Pages deploy + API staging deploy opt-in tersedia |
+| Environments | dev/staging/prod | Belum |
+| Monitoring | uptime/error tracking/audit dashboard | Belum, Phase 04 |
+
+## Sudah dikerjakan
+
+- `.github/workflows/ci.yml` dibuat.
+- Web staging deploy ke Cloudflare Pages tersedia via Wrangler Direct Upload, opt-in `DINSOS_DEPLOY_CLOUDFLARE_STAGING=true`.
+- API staging deploy ke VPS tersedia via workflow `Deploy API Staging`, opt-in `DINSOS_DEPLOY_API_STAGING=true` atau manual dispatch.
+- Cloudflare Pages project `dinsos-bontang-staging` sudah hidup di `https://staging.dinsos-bontang-staging.pages.dev`; bundle belum full-stack karena API base masih local.
+- Backend CI: PHP 8.4, Postgres service, Composer install, migrate fresh seed, Pest.
+- Web CI: Node 24.12.0, `npm ci`, type-check, unit test, build.
+- `backend/Dockerfile` dibuat untuk Laravel API.
+- `compose.yml` lokal dan `compose.staging.yml` dibuat untuk API, queue, scheduler, PostgreSQL, Redis.
+- Docker healthcheck memakai Laravel `/up`.
+- Import upload/mapping/error-report memakai `DINSOS_IMPORT_DISK`.
+- Deployment readiness gate tersedia: `php artisan dinsos:deployment:check`.
+- Runtime smoke tersedia: `php artisan dinsos:deployment:smoke --base-url=<url>`; jalankan dari runtime API, lihat [`../runbooks/deployment-smoke.md`](../runbooks/deployment-smoke.md).
+- Template evidence deployment tersedia: [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).
+- Cloudflare staging runbook tersedia: [`../runbooks/cloudflare-staging.md`](../runbooks/cloudflare-staging.md).
+- Untuk target 10K public cached traffic, deployment gate juga mewajibkan Phase09 capacity gate hijau: Octane + FrankenPHP, Redis, PgBouncer transaction, cache/load/no-PII/no-cookie evidence.
+
+## Pekerjaan berikutnya
+
+1. Nyalakan Docker/Colima lalu verifikasi `docker build` dan `docker compose up`.
+2. Jalankan `php artisan dinsos:deployment:smoke --base-url=<local-or-staging-url>` inside API container/runtime.
+3. Siapkan SSH deploy key dan `backend/.env` di VPS staging.
+4. Tentukan Postgres managed vs self-host.
+5. Tentukan registry image.
+6. Deploy Laravel API staging ke public HTTPS lalu set `DINSOS_STAGING_BASE_URL` dan `DINSOS_STAGING_API_BASE_URL`.
+7. Set `DINSOS_IMPORT_DISK=s3` + R2 credentials setelah bucket tersedia.
+8. Setup secret per environment.
+9. Isi evidence refs `DINSOS_CONTAINER_BOOT_EVIDENCE`, `DINSOS_RUNTIME_SMOKE_EVIDENCE`, `DINSOS_QUEUE_WORKER_EVIDENCE`, `DINSOS_SCHEDULER_EVIDENCE`, dan `DINSOS_R2_STORAGE_EVIDENCE`.
+10. Simpan bukti final dengan format [`../evidence-templates/phase03-deployment.md`](../evidence-templates/phase03-deployment.md).
+
+## Definition of Done
+
+- [x] Dockerfile + compose awal tersedia.
+- [ ] Backend jalan di container terverifikasi.
+- [x] GitHub Actions test/build awal tersedia.
+- [x] GitHub Actions deploy API staging tersedia dan opt-in.
+- [x] Deployment readiness gate tersedia.
+- [x] Deployment runtime smoke command tersedia.
+- [x] Deployment readiness gate memblokir bila capacity gate 10K belum hijau.
+- [x] Cloudflare Pages staging deploy workflow tersedia dan opt-in.
+- [ ] GitHub Actions hijau sebagai required check di remote.
+- [ ] Runtime smoke hijau di staging.
+- [x] SPA staging static ter-deploy.
+- [ ] SPA staging memanggil API staging.
+- [x] Import/report tidak hardcode disk lokal.
+- [ ] Upload import tersimpan ke R2, bukan disk lokal.
+- [ ] Secret per environment terpasang; tidak ada secret di repo.
+- [ ] API staging hidup di VPS dan diproxy Cloudflare HTTPS.
+- [ ] Staging hidup untuk Phase 02/04/07.
+- [ ] `php artisan dinsos:deployment:check` hijau dengan evidence final deployment + capacity.
+
+## Keputusan Dibutuhkan
+
+- Provider hosting container API: VPS Indonesia + Docker dipilih untuk staging awal; production/PDN final masih perlu keputusan.
+- Postgres: managed atau self-host.
+- Registry image: GHCR atau registry lain.
+- Staging URL final dan lokasi evidence privat untuk container/worker/scheduler/R2.
+- Laravel API staging HTTPS final dan lokasi evidence privat untuk smoke API.
+
+Jangan asumsi keputusan infra di atas.

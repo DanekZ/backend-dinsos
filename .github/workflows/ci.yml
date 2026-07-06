@@ -1,0 +1,235 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, feat/public-portal]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dinsos_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: leavend
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U leavend -d dinsos_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: dinsos_test
+      DB_USERNAME: leavend
+      DB_PASSWORD: ""
+      DINSOS_PII_PEPPER: test-pepper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: bcmath, intl, pcntl, pdo_pgsql, pgsql
+          coverage: none
+      - uses: ramsey/composer-install@v3
+        with:
+          working-directory: backend
+      - run: composer audit --locked
+      - run: cp .env.example .env
+      - run: php artisan key:generate
+      - run: php artisan migrate:fresh --seed --force
+      - run: vendor/bin/pest
+      - name: Production readiness gates
+        if: ${{ vars.DINSOS_RUN_RELEASE_GATES == 'true' }}
+        env:
+          APP_ENV: production
+          APP_DEBUG: "false"
+          APP_KEY: ${{ secrets.APP_KEY }}
+          APP_URL: ${{ vars.APP_URL }}
+          FRONTEND_URL: ${{ vars.FRONTEND_URL }}
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          DINSOS_PII_PEPPER: ${{ secrets.DINSOS_PII_PEPPER }}
+          DINSOS_CONTAINER_PROVIDER: ${{ vars.DINSOS_CONTAINER_PROVIDER }}
+          DINSOS_IMAGE_REGISTRY: ${{ vars.DINSOS_IMAGE_REGISTRY }}
+          DINSOS_POSTGRES_PROVIDER: ${{ vars.DINSOS_POSTGRES_PROVIDER }}
+          DINSOS_STAGING_BASE_URL: ${{ vars.DINSOS_STAGING_BASE_URL }}
+          DINSOS_CONTAINER_BOOT_EVIDENCE: ${{ vars.DINSOS_CONTAINER_BOOT_EVIDENCE }}
+          DINSOS_RUNTIME_SMOKE_EVIDENCE: ${{ vars.DINSOS_RUNTIME_SMOKE_EVIDENCE }}
+          DINSOS_QUEUE_WORKER_EVIDENCE: ${{ vars.DINSOS_QUEUE_WORKER_EVIDENCE }}
+          DINSOS_SCHEDULER_EVIDENCE: ${{ vars.DINSOS_SCHEDULER_EVIDENCE }}
+          DINSOS_R2_STORAGE_EVIDENCE: ${{ vars.DINSOS_R2_STORAGE_EVIDENCE }}
+          DINSOS_DEPLOYMENT_RUNBOOK: docs/phases/03-deployment-infra.md
+          DINSOS_IMPORT_DISK: ${{ vars.DINSOS_IMPORT_DISK }}
+          OCTANE_SERVER: ${{ vars.OCTANE_SERVER }}
+          CACHE_STORE: ${{ vars.CACHE_STORE }}
+          QUEUE_CONNECTION: ${{ vars.QUEUE_CONNECTION }}
+          SESSION_DRIVER: ${{ vars.SESSION_DRIVER }}
+          DINSOS_CAPACITY_TARGET_PROFILE: ${{ vars.DINSOS_CAPACITY_TARGET_PROFILE }}
+          DINSOS_CAPACITY_TARGET_RPS: ${{ vars.DINSOS_CAPACITY_TARGET_RPS }}
+          DINSOS_CAPACITY_CACHED_P95_MS: ${{ vars.DINSOS_CAPACITY_CACHED_P95_MS }}
+          DINSOS_CAPACITY_ORIGIN_P95_MS: ${{ vars.DINSOS_CAPACITY_ORIGIN_P95_MS }}
+          DINSOS_CAPACITY_ERROR_RATE_MAX: ${{ vars.DINSOS_CAPACITY_ERROR_RATE_MAX }}
+          DINSOS_PUBLIC_CACHE_TTL_SECONDS: ${{ vars.DINSOS_PUBLIC_CACHE_TTL_SECONDS || '60' }}
+          DINSOS_PUBLIC_CACHE_EDGE_TTL_SECONDS: ${{ vars.DINSOS_PUBLIC_CACHE_EDGE_TTL_SECONDS || '300' }}
+          DINSOS_PUBLIC_CACHE_STALE_TTL_SECONDS: ${{ vars.DINSOS_PUBLIC_CACHE_STALE_TTL_SECONDS || '60' }}
+          DINSOS_CAPACITY_PUBLIC_CACHE_RULE: ${{ vars.DINSOS_CAPACITY_PUBLIC_CACHE_RULE }}
+          DINSOS_CAPACITY_LOAD_TEST_EVIDENCE: ${{ vars.DINSOS_CAPACITY_LOAD_TEST_EVIDENCE }}
+          DINSOS_CAPACITY_ORIGIN_SMOKE_EVIDENCE: ${{ vars.DINSOS_CAPACITY_ORIGIN_SMOKE_EVIDENCE }}
+          DINSOS_CAPACITY_DB_EXPLAIN_EVIDENCE: ${{ vars.DINSOS_CAPACITY_DB_EXPLAIN_EVIDENCE }}
+          DINSOS_CAPACITY_NO_PII_EVIDENCE: ${{ vars.DINSOS_CAPACITY_NO_PII_EVIDENCE }}
+          DINSOS_CAPACITY_NO_COOKIE_EVIDENCE: ${{ vars.DINSOS_CAPACITY_NO_COOKIE_EVIDENCE }}
+          DINSOS_CAPACITY_RUNBOOK: docs/runbooks/performance-capacity.md
+          DINSOS_REDIS_EVIDENCE: ${{ vars.DINSOS_REDIS_EVIDENCE }}
+          DINSOS_DB_POOLER_PROVIDER: ${{ vars.DINSOS_DB_POOLER_PROVIDER }}
+          DINSOS_DB_POOLER_MODE: ${{ vars.DINSOS_DB_POOLER_MODE }}
+          DINSOS_DB_POOLER_EVIDENCE: ${{ vars.DINSOS_DB_POOLER_EVIDENCE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ vars.AWS_DEFAULT_REGION }}
+          AWS_BUCKET: ${{ vars.AWS_BUCKET }}
+          AWS_ENDPOINT: ${{ vars.AWS_ENDPOINT }}
+          DINSOS_BACKUP_PROVIDER: ${{ vars.DINSOS_BACKUP_PROVIDER }}
+          DINSOS_BACKUP_ENCRYPTED: ${{ vars.DINSOS_BACKUP_ENCRYPTED }}
+          DINSOS_BACKUP_SCHEDULE: ${{ vars.DINSOS_BACKUP_SCHEDULE }}
+          DINSOS_BACKUP_RETENTION_DAYS: ${{ vars.DINSOS_BACKUP_RETENTION_DAYS }}
+          DINSOS_BACKUP_RESTORE_TESTED_AT: ${{ vars.DINSOS_BACKUP_RESTORE_TESTED_AT }}
+          DINSOS_BACKUP_RESTORE_EVIDENCE: ${{ vars.DINSOS_BACKUP_RESTORE_EVIDENCE }}
+          DINSOS_BACKUP_RUNBOOK: docs/runbooks/backup-restore.md
+          DINSOS_MONITORING_PROVIDER: ${{ vars.DINSOS_MONITORING_PROVIDER }}
+          DINSOS_ERROR_TRACKING_ENABLED: ${{ vars.DINSOS_ERROR_TRACKING_ENABLED }}
+          DINSOS_UPTIME_MONITOR_URL: ${{ vars.DINSOS_UPTIME_MONITOR_URL }}
+          DINSOS_ALERT_CHANNEL: ${{ vars.DINSOS_ALERT_CHANNEL }}
+          DINSOS_MONITORING_TESTED_AT: ${{ vars.DINSOS_MONITORING_TESTED_AT }}
+          DINSOS_MONITORING_EVIDENCE: ${{ vars.DINSOS_MONITORING_EVIDENCE }}
+          DINSOS_MONITORING_RUNBOOK: docs/runbooks/monitoring.md
+          DINSOS_CAPTCHA_ENABLED: ${{ vars.DINSOS_CAPTCHA_ENABLED }}
+          DINSOS_CAPTCHA_PROVIDER: ${{ vars.DINSOS_CAPTCHA_PROVIDER }}
+          DINSOS_CAPTCHA_SITE_KEY: ${{ vars.DINSOS_CAPTCHA_SITE_KEY }}
+          DINSOS_CAPTCHA_SECRET: ${{ secrets.DINSOS_CAPTCHA_SECRET }}
+          DINSOS_WAF_ENABLED: ${{ vars.DINSOS_WAF_ENABLED }}
+          DINSOS_WAF_PROVIDER: ${{ vars.DINSOS_WAF_PROVIDER }}
+          DINSOS_WAF_PUBLIC_API_RULE: ${{ vars.DINSOS_WAF_PUBLIC_API_RULE }}
+          DINSOS_WAF_CHECK_STATUS_RULE: ${{ vars.DINSOS_WAF_CHECK_STATUS_RULE }}
+          DINSOS_WAF_TESTED_AT: ${{ vars.DINSOS_WAF_TESTED_AT }}
+          DINSOS_WAF_EVIDENCE: ${{ vars.DINSOS_WAF_EVIDENCE }}
+          DINSOS_WAF_RUNBOOK: docs/runbooks/cloudflare-waf.md
+          DINSOS_SECURITY_REVIEW_COMPLETED_AT: ${{ vars.DINSOS_SECURITY_REVIEW_COMPLETED_AT }}
+          DINSOS_SECURITY_REVIEW_CRITICAL_FINDINGS: ${{ vars.DINSOS_SECURITY_REVIEW_CRITICAL_FINDINGS }}
+          DINSOS_SECURITY_REVIEW_HIGH_FINDINGS: ${{ vars.DINSOS_SECURITY_REVIEW_HIGH_FINDINGS }}
+          DINSOS_COMPOSER_AUDIT_COMPLETED_AT: ${{ vars.DINSOS_COMPOSER_AUDIT_COMPLETED_AT }}
+          DINSOS_NPM_AUDIT_COMPLETED_AT: ${{ vars.DINSOS_NPM_AUDIT_COMPLETED_AT }}
+          DINSOS_SECURITY_REVIEW_EVIDENCE: ${{ vars.DINSOS_SECURITY_REVIEW_EVIDENCE }}
+          DINSOS_SECURITY_REVIEW_RUNBOOK: docs/runbooks/security-review.md
+          DINSOS_CUTOVER_EVIDENCE: ${{ vars.DINSOS_CUTOVER_EVIDENCE }}
+          DINSOS_ROLLBACK_EVIDENCE: ${{ vars.DINSOS_ROLLBACK_EVIDENCE }}
+          DINSOS_PROD_SMOKE_EVIDENCE: ${{ vars.DINSOS_PROD_SMOKE_EVIDENCE }}
+          DINSOS_DATA_ONBOARDING_EVIDENCE: ${{ vars.DINSOS_DATA_ONBOARDING_EVIDENCE }}
+          DINSOS_GOLIVE_EVIDENCE_TEMPLATE: docs/evidence-templates/phase07-go-live.md
+          DINSOS_PDP_DPO_CONTACT: ${{ vars.DINSOS_PDP_DPO_CONTACT }}
+          DINSOS_PDP_LEGAL_BASIS: ${{ vars.DINSOS_PDP_LEGAL_BASIS }}
+          DINSOS_RETENSI_MASTER_PENERIMA: ${{ vars.DINSOS_RETENSI_MASTER_PENERIMA }}
+          DINSOS_RETENSI_PENYALURAN: ${{ vars.DINSOS_RETENSI_PENYALURAN }}
+          DINSOS_RETENSI_IMPORT: ${{ vars.DINSOS_RETENSI_IMPORT }}
+          DINSOS_RETENSI_AUDIT: ${{ vars.DINSOS_RETENSI_AUDIT }}
+          DINSOS_RETENSI_BACKUP: ${{ vars.DINSOS_RETENSI_BACKUP }}
+          DINSOS_AUDIT_ACCESS_INTERVAL: ${{ vars.DINSOS_AUDIT_ACCESS_INTERVAL }}
+          DINSOS_AUDIT_ACCESS_OWNER: ${{ vars.DINSOS_AUDIT_ACCESS_OWNER }}
+          DINSOS_SECRET_STORE_PROVIDER: ${{ vars.DINSOS_SECRET_STORE_PROVIDER }}
+          DINSOS_SECRET_ROTATION_OWNER: ${{ vars.DINSOS_SECRET_ROTATION_OWNER }}
+          DINSOS_PDN_COMPUTE_REGION: ${{ vars.DINSOS_PDN_COMPUTE_REGION }}
+          DINSOS_PDN_DATABASE_REGION: ${{ vars.DINSOS_PDN_DATABASE_REGION }}
+          DINSOS_PDN_OBJECT_STORAGE_REGION: ${{ vars.DINSOS_PDN_OBJECT_STORAGE_REGION }}
+          DINSOS_PDN_EVIDENCE: ${{ vars.DINSOS_PDN_EVIDENCE }}
+          DINSOS_DATA_RIGHT_SLA_DAYS: ${{ vars.DINSOS_DATA_RIGHT_SLA_DAYS }}
+          DINSOS_DATA_RIGHT_OWNER: ${{ vars.DINSOS_DATA_RIGHT_OWNER }}
+          SSO_ISSUER: ${{ vars.SSO_ISSUER }}
+          SSO_CLIENT_ID: ${{ vars.SSO_CLIENT_ID }}
+          SSO_CLIENT_SECRET: ${{ secrets.SSO_CLIENT_SECRET }}
+          SSO_REDIRECT_URI: ${{ vars.SSO_REDIRECT_URI }}
+          SSO_POST_LOGOUT_REDIRECT_URI: ${{ vars.SSO_POST_LOGOUT_REDIRECT_URI }}
+          SSO_SPA_CALLBACK_URL: ${{ vars.SSO_SPA_CALLBACK_URL }}
+          SSO_BACKCHANNEL_LOGOUT_URI: ${{ vars.SSO_BACKCHANNEL_LOGOUT_URI }}
+          SSO_PROD_STAFF_CLIENT_REGISTERED: ${{ vars.SSO_PROD_STAFF_CLIENT_REGISTERED }}
+          SSO_PROD_WARGA_CLIENT_REGISTERED: ${{ vars.SSO_PROD_WARGA_CLIENT_REGISTERED }}
+          SSO_API_AUDIENCE: ${{ vars.SSO_API_AUDIENCE }}
+          SSO_CORS_ALLOWED_ORIGINS: ${{ vars.SSO_CORS_ALLOWED_ORIGINS }}
+          SSO_FLUTTER_APP_LINK_VERIFIED: ${{ vars.SSO_FLUTTER_APP_LINK_VERIFIED }}
+          SSO_CITIZEN_IDENTITY_DECISION: ${{ vars.SSO_CITIZEN_IDENTITY_DECISION }}
+          SSO_OTP_GATEWAY_DECISION: ${{ vars.SSO_OTP_GATEWAY_DECISION }}
+          SSO_STAFF_LOGIN_TESTED_AT: ${{ vars.SSO_STAFF_LOGIN_TESTED_AT }}
+          SSO_WARGA_LOGIN_TESTED_AT: ${{ vars.SSO_WARGA_LOGIN_TESTED_AT }}
+          SSO_PROD_RUNBOOK: docs/runbooks/sso-production.md
+        run: |
+          php artisan dinsos:deployment:check
+          php artisan dinsos:capacity:check
+          php artisan dinsos:prod-config-check --force
+          php artisan dinsos:go-live:check
+      - name: Staging public API smoke
+        if: ${{ vars.DINSOS_STAGING_BASE_URL != '' }}
+        run: php artisan dinsos:public-api:smoke --base-url="${{ vars.DINSOS_STAGING_BASE_URL }}"
+      - run: docker build -t dinsos-backend:test backend
+        working-directory: .
+      - name: Backend image boot smoke
+        working-directory: .
+        run: |
+          docker run --rm -d --name dinsos-backend-ci-smoke -p 18080:8000 \
+            -e APP_ENV=testing \
+            -e APP_DEBUG=false \
+            -e APP_KEY=base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= \
+            -e LOG_CHANNEL=stderr \
+            -e DB_CONNECTION=sqlite \
+            -e DB_DATABASE=:memory: \
+            dinsos-backend:test
+          trap 'docker rm -f dinsos-backend-ci-smoke' EXIT
+          for attempt in {1..30}; do
+            curl -fsS http://127.0.0.1:18080/up && exit 0
+            sleep 1
+          done
+          docker logs dinsos-backend-ci-smoke
+          exit 1
+
+  web:
+    runs-on: ubuntu-latest
+    env:
+      VITE_API_BASE_URL: ${{ vars.DINSOS_STAGING_API_BASE_URL || 'http://127.0.0.1:8000/api' }}
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.12.0
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run type-check
+      - run: npm run test:unit -- --run
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - name: Guard Cloudflare staging API URL
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DINSOS_DEPLOY_CLOUDFLARE_STAGING == 'true' }}
+        run: case "$VITE_API_BASE_URL" in https://*/api) ;; *) echo "DINSOS_STAGING_API_BASE_URL must be HTTPS and end with /api"; exit 1;; esac
+      - run: npm run build
+      - name: Deploy web staging to Cloudflare Pages
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DINSOS_DEPLOY_CLOUDFLARE_STAGING == 'true' }}
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_PAGES_BRANCH: ${{ vars.CLOUDFLARE_PAGES_BRANCH || 'staging' }}
+          CLOUDFLARE_PAGES_PROJECT: ${{ vars.CLOUDFLARE_PAGES_PROJECT }}
+        run: npx wrangler@4 pages deploy dist --project-name="$CLOUDFLARE_PAGES_PROJECT" --branch="$CLOUDFLARE_PAGES_BRANCH"

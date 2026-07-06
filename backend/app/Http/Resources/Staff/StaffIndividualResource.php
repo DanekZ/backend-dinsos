@@ -20,17 +20,39 @@ class StaffIndividualResource extends JsonResource
             'jenis_kelamin' => $this->jenis_kelamin,
             'hubungan_keluarga' => $this->hubungan_keluarga,
             'is_difabel' => (bool) $this->is_difabel,
-            'household' => $this->household === null ? null : [
-                'id' => $this->household->id,
-                'no_kk' => $this->household->no_kk,
-                'kelurahan' => $this->household->relationLoaded('kelurahan') && $this->household->kelurahan
-                    ? ['id' => $this->household->kelurahan->id, 'nama' => $this->household->kelurahan->nama]
-                    : null,
-            ],
+            'household' => $this->householdPayload(),
             'disabilities' => StaffDisabilityResource::collection($this->whenLoaded('disabilities')),
             'source_import_id' => $this->source_import_id,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function householdPayload(): ?array
+    {
+        if ($this->household === null) {
+            return null;
+        }
+
+        return [
+            'id' => $this->household->id,
+            'no_kk' => $this->household->no_kk,
+            'kelurahan' => $this->kelurahanPayload(),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function kelurahanPayload(): ?array
+    {
+        if (! $this->household->relationLoaded('kelurahan') || ! $this->household->kelurahan) {
+            return null;
+        }
+
+        return ['id' => $this->household->kelurahan->id, 'nama' => $this->household->kelurahan->nama];
     }
 }

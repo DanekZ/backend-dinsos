@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Auth;
 
-use App\Enums\UserRole;
 use App\Exceptions\Sso\InvalidIdTokenException;
 use App\Exceptions\Sso\InvalidLogoutTokenException;
 use App\Http\Controllers\Controller;
@@ -44,20 +43,12 @@ class SsoController extends Controller
      */
     public function redirect(Request $request): RedirectResponse|JsonResponse
     {
-        $verifier = $this->sso->generateCodeVerifier();
-        $state = bin2hex(random_bytes(20));
-        $nonce = bin2hex(random_bytes(20));
-
-        Cache::put(
-            "sso:flow:{$state}",
-            ['verifier' => $verifier, 'nonce' => $nonce],
-            self::FLOW_TTL,
-        );
+        $flow = $this->startSsoFlow();
 
         $authorizeUrl = $this->sso->authorizeUrl([
-            'state' => $state,
-            'nonce' => $nonce,
-            'code_challenge' => $this->sso->codeChallenge($verifier),
+            'state' => $flow['state'],
+            'nonce' => $flow['nonce'],
+            'code_challenge' => $this->sso->codeChallenge($flow['verifier']),
         ]);
 
         if ($request->query('mode') === 'json') {
@@ -65,6 +56,17 @@ class SsoController extends Controller
         }
 
         return redirect()->away($authorizeUrl);
+    }
+
+    private function startSsoFlow(): array
+    {
+        $verifier = $this->sso->generateCodeVerifier();
+        $state = bin2hex(random_bytes(20));
+        $nonce = bin2hex(random_bytes(20));
+
+        Cache::put("sso:flow:{$state}", ['verifier' => $verifier, 'nonce' => $nonce], self::FLOW_TTL);
+
+        return compact('verifier', 'state', 'nonce');
     }
 
     /**
@@ -76,92 +78,80 @@ class SsoController extends Controller
      */
     public function callback(Request $request): JsonResponse|RedirectResponse
     {
+        $flow = $this->callbackFlow($request);
+        if ($flow instanceof JsonResponse) {
+            return $flow;
+        }
+        $tokens = $this->callbackTokens($flow['code'], $flow['verifier']);
+        if ($tokens instanceof JsonResponse) {
+            return $tokens;
+        }
+        $claims = $this->callbackClaims($tokens['id_token'], $flow['nonce']);
+        if ($claims instanceof JsonResponse) {
+            return $claims;
+        }
+        $user = $this->provisioner->fromClaims($claims);
+        [$ability, $token] = $this->issueSsoToken($user);
+        $this->auditSsoLogin($user, $ability);
+
+        return $request->expectsJson() ? $this->callbackJson($user, $token) : $this->callbackRedirect($token);
+    }
+
+    private function callbackFlow(Request $request): array|JsonResponse
+    {
         $state = (string) $request->query('state', '');
         $code = (string) $request->query('code', '');
-
-        // 1. Validate state: look up and atomically consume the server-stored
-        //    {verifier, nonce}. Reject unknown/expired state BEFORE touching the SSO.
-        //    Cache::pull deletes the entry immediately — prevents replay.
         $stored = $state !== '' ? Cache::pull("sso:flow:{$state}") : null;
 
         if (! is_array($stored) || ! isset($stored['verifier'], $stored['nonce'])) {
-            return response()->json([
-                'message' => 'Sesi login SSO tidak valid atau telah kedaluwarsa. Silakan ulangi login.',
-                'errors' => (object) [],
-            ], 400);
+            return $this->invalidSsoStateResponse();
         }
 
-        // 2. Require the code parameter (state was consumed — issue the error now).
-        if ($code === '') {
-            return response()->json([
-                'message' => 'Parameter callback SSO tidak lengkap.',
-                'errors' => (object) [],
-            ], 400);
-        }
+        return $code === ''
+            ? $this->missingSsoCodeResponse()
+            : ['code' => $code, 'verifier' => $stored['verifier'], 'nonce' => $stored['nonce']];
+    }
 
-        // 3. Exchange the code for tokens (PKCE verifier proves we started this flow).
+    private function callbackTokens(string $code, string $verifier): array|JsonResponse
+    {
         try {
-            $tokens = $this->sso->exchangeCode($code, $stored['verifier']);
+            $tokens = $this->sso->exchangeCode($code, $verifier);
         } catch (RuntimeException) {
-            return response()->json([
-                'message' => 'Gagal menukar kode otorisasi dengan penyedia SSO.',
-                'errors' => (object) [],
-            ], 502);
+            return $this->ssoExchangeFailedResponse();
         }
 
-        if (! isset($tokens['id_token']) || ! is_string($tokens['id_token'])) {
-            return response()->json([
-                'message' => 'Respons SSO tidak menyertakan id_token.',
-                'errors' => (object) [],
-            ], 502);
-        }
+        return isset($tokens['id_token']) && is_string($tokens['id_token'])
+            ? $tokens
+            : $this->missingIdTokenResponse();
+    }
 
-        // 4. Fully validate the id_token: sig (JWKS) + iss + aud + exp + nonce.
-        //    Generic 401 on any failure — never reveal which check failed.
+    private function callbackClaims(string $idToken, string $nonce): array|JsonResponse
+    {
         try {
-            $claims = $this->idTokenValidator->validate($tokens['id_token'], $stored['nonce']);
+            return $this->idTokenValidator->validate($idToken, $nonce);
         } catch (InvalidIdTokenException) {
-            return response()->json([
-                'message' => 'Validasi identitas SSO gagal.',
-                'errors' => (object) [],
-            ], 401);
+            return $this->invalidIdTokenResponse();
         }
+    }
 
-        // 5. Provision the local user (authoritative role lives in DinSos, never the SSO).
-        $user = $this->provisioner->fromClaims($claims);
-
-        // 6. Mint a Sanctum token with the correct ability based on the LOCAL role.
+    private function issueSsoToken(User $user): array
+    {
         $ability = $user->role->isStaff() ? 'staff' : 'penerima';
-        $token = $user->createToken('sso-login', [$ability])->plainTextToken;
 
-        // 7. Audit. Never log the token or client_secret; actor identified by sso_sub.
-        AuditLogger::record(
-            action: 'auth.sso.login',
-            entity: User::class,
-            entityId: $user->id,
-            before: [],
-            after: ['sso_sub' => $user->sso_sub, 'ability' => $ability],
-        );
+        return [$ability, $user->createToken('sso-login', [$ability])->plainTextToken];
+    }
 
-        // 8a. Browser navigation (the SSO redirected the user's actual browser here):
-        //     hand the SPA the token via a 302 to the configured SPA callback URL.
-        //     SECURITY: token rides in the query string for this first-party handoff;
-        //     the SPA MUST consume it and strip it from the URL immediately (Task 5).
-        //     Never log this URL.
-        if (! $request->expectsJson()) {
-            $spaCallbackUrl = (string) config('sso.spa_callback_url');
-            $separator = str_contains($spaCallbackUrl, '?') ? '&' : '?';
-            $location = $spaCallbackUrl.$separator.http_build_query(
-                ['token' => $token],
-                '',
-                '&',
-                PHP_QUERY_RFC3986,
-            );
+    private function auditSsoLogin(User $user, string $ability): void
+    {
+        auth()->setUser($user);
+        AuditLogger::record('auth.sso.login', User::class, $user->id, [], [
+            'sso_sub' => $user->sso_sub,
+            'ability' => $ability,
+        ]);
+    }
 
-            return redirect()->away($location);
-        }
-
-        // 8b. JSON client (the SPA's own XHR / all Task-4 tests): unchanged contract.
+    private function callbackJson(User $user, string $token): JsonResponse
+    {
         return response()->json([
             'token' => $token,
             'user' => [
@@ -174,6 +164,45 @@ class SsoController extends Controller
         ], 200);
     }
 
+    private function callbackRedirect(string $token): RedirectResponse
+    {
+        $url = (string) config('sso.spa_callback_url');
+        $separator = str_contains($url, '?') ? '&' : '?';
+        $query = http_build_query(['token' => $token], '', '&', PHP_QUERY_RFC3986);
+
+        return redirect()->away($url.$separator.$query);
+    }
+
+    private function invalidSsoStateResponse(): JsonResponse
+    {
+        return $this->callbackError('Sesi login SSO tidak valid atau telah kedaluwarsa. Silakan ulangi login.', 400);
+    }
+
+    private function missingSsoCodeResponse(): JsonResponse
+    {
+        return $this->callbackError('Parameter callback SSO tidak lengkap.', 400);
+    }
+
+    private function ssoExchangeFailedResponse(): JsonResponse
+    {
+        return $this->callbackError('Gagal menukar kode otorisasi dengan penyedia SSO.', 502);
+    }
+
+    private function missingIdTokenResponse(): JsonResponse
+    {
+        return $this->callbackError('Respons SSO tidak menyertakan id_token.', 502);
+    }
+
+    private function invalidIdTokenResponse(): JsonResponse
+    {
+        return $this->callbackError('Validasi identitas SSO gagal.', 401);
+    }
+
+    private function callbackError(string $message, int $status): JsonResponse
+    {
+        return response()->json(['message' => $message, 'errors' => (object) []], $status);
+    }
+
     /**
      * Logout: revoke the caller's current Sanctum token and return the SSO
      * end_session URL for the SPA to optionally redirect the user to.
@@ -181,37 +210,49 @@ class SsoController extends Controller
     public function logout(Request $request): JsonResponse
     {
         $user = $request->user();
-        $token = $user?->currentAccessToken();
 
-        // Revoke ONLY the current DinSos Sanctum token (this device/session).
+        $this->revokeCurrentToken($user);
+        $this->auditSsoLogout($user);
+
+        return response()->json([
+            'message' => 'Berhasil keluar.',
+            'sso_logout_url' => $this->ssoLogoutUrl($request),
+        ]);
+    }
+
+    private function revokeCurrentToken(?User $user): void
+    {
+        $token = $user?->currentAccessToken();
         if ($token !== null && method_exists($token, 'delete')) {
             $token->delete();
         }
-
-        // Reset the in-memory auth guard cache so any subsequent check (e.g., in tests
-        // or via middleware on the same kernel instance) re-authenticates from the DB.
         app('auth')->forgetGuards();
+    }
 
-        AuditLogger::record(
-            action: 'auth.sso.logout',
-            entity: User::class,
-            entityId: $user?->getKey(),
-            before: [],
-            after: ['sso_sub' => $user?->sso_sub],
-        );
-
-        $query = array_filter([
-            'client_id'               => config('sso.client_id'),
-            'post_logout_redirect_uri' => config('sso.post_logout_redirect_uri'),
-            'id_token_hint'           => $request->input('id_token_hint'),
-        ], static fn ($v) => $v !== null && $v !== '');
-
-        $logoutUrl = config('sso.endpoints.logout') . '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-
-        return response()->json([
-            'message'      => 'Berhasil keluar.',
-            'sso_logout_url' => $logoutUrl,
+    private function auditSsoLogout(?User $user): void
+    {
+        AuditLogger::record('auth.sso.logout', User::class, $user?->getKey(), [], [
+            'sso_sub' => $user?->sso_sub,
         ]);
+    }
+
+    private function ssoLogoutUrl(Request $request): string
+    {
+        return config('sso.endpoints.logout').'?'.http_build_query(
+            $this->ssoLogoutQuery($request),
+            '',
+            '&',
+            PHP_QUERY_RFC3986,
+        );
+    }
+
+    private function ssoLogoutQuery(Request $request): array
+    {
+        return array_filter([
+            'client_id' => config('sso.client_id'),
+            'post_logout_redirect_uri' => config('sso.post_logout_redirect_uri'),
+            'id_token_hint' => $request->input('id_token_hint'),
+        ], static fn ($v) => $v !== null && $v !== '');
     }
 
     /**
@@ -224,48 +265,51 @@ class SsoController extends Controller
         $logoutToken = (string) $request->input('logout_token', '');
 
         if ($logoutToken === '') {
-            return response()->json([
-                'message' => 'logout_token wajib diisi.',
-                'errors'  => ['logout_token' => ['logout_token wajib diisi.']],
-            ], 400);
+            return $this->logoutTokenRequiredResponse();
         }
 
         try {
             $claims = $validator->validate($logoutToken);
         } catch (InvalidLogoutTokenException $e) {
-            // Generic — do not leak validation details to caller. Spec: 400 on invalid token.
-            Log::debug('SSO backchannel logout token rejected', ['detail' => $e->getMessage()]);
-            AuditLogger::record(
-                action: 'auth.sso.backchannel.rejected',
-                entity: User::class,
-                entityId: null,
-                before: [],
-                after: ['reason' => 'invalid_logout_token'],
-            );
-
-            return response()->json([
-                'message' => 'logout_token tidak valid.',
-                'errors'  => ['logout_token' => ['logout_token tidak valid.']],
-            ], 400);
+            return $this->invalidLogoutTokenResponse($e);
         }
 
-        $sub = (string) $claims['sub'];
+        $this->revokeSubjectTokens((string) $claims['sub']);
 
-        // Best-effort: revoke ALL DinSos Sanctum tokens for this subject.
-        $user = User::query()->where('sso_sub', $sub)->first();
-        if ($user !== null) {
-            $user->tokens()->delete();
-
-            AuditLogger::record(
-                action: 'auth.sso.backchannel.logout',
-                entity: User::class,
-                entityId: $user->getKey(),
-                before: [],
-                after: ['sso_sub' => $sub],
-            );
-        }
-
-        // 200 even when unknown subject (no-op) per back-channel logout guidance.
         return response()->json(['message' => 'OK']);
+    }
+
+    private function logoutTokenRequiredResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'logout_token wajib diisi.',
+            'errors' => ['logout_token' => ['logout_token wajib diisi.']],
+        ], 400);
+    }
+
+    private function invalidLogoutTokenResponse(InvalidLogoutTokenException $e): JsonResponse
+    {
+        Log::debug('SSO backchannel logout token rejected', ['detail' => $e->getMessage()]);
+        AuditLogger::record('auth.sso.backchannel.rejected', User::class, null, [], [
+            'reason' => 'invalid_logout_token',
+        ]);
+
+        return response()->json([
+            'message' => 'logout_token tidak valid.',
+            'errors' => ['logout_token' => ['logout_token tidak valid.']],
+        ], 400);
+    }
+
+    private function revokeSubjectTokens(string $sub): void
+    {
+        $user = User::query()->where('sso_sub', $sub)->first();
+        if ($user === null) {
+            return;
+        }
+
+        $user->tokens()->delete();
+        AuditLogger::record('auth.sso.backchannel.logout', User::class, $user->getKey(), [], [
+            'sso_sub' => $sub,
+        ]);
     }
 }

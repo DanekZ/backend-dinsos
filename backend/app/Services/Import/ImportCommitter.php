@@ -13,6 +13,7 @@ use App\Models\Household;
 use App\Models\ImportBatch;
 use App\Models\ImportRow;
 use App\Models\Individual;
+use App\Services\PublicPortal\PublicAggregateCache;
 use App\Support\Audit\AuditLogger;
 use App\Support\Pii\NikHasher;
 use Illuminate\Support\Facades\DB;
@@ -22,37 +23,23 @@ class ImportCommitter
 {
     public function commit(ImportBatch $batch): void
     {
-        $committed = 0;
-        $invalidRows = [];
-
-        foreach ($batch->rows()->get() as $row) {
-            // Skip invalid rows but keep them for the error report.
-            if (! $row->is_valid || ! empty($row->errors)) {
-                $invalidRows[] = $row;
-
-                continue;
-            }
-
-            // Per-row transaction: a failure here must not roll back other rows.
-            try {
-                DB::transaction(function () use ($row, $batch): void {
-                    $this->commitRow($batch, $row);
-                });
-                $committed++;
-            } catch (\Throwable $e) {
-                $row->errors = ['Gagal commit: '.$e->getMessage()];
-                $row->is_valid = false;
-                $row->save();
-                $invalidRows[] = $row;
-            }
+        if ($batch->status === ImportStatus::Committed) {
+            return;
         }
 
-        $reportPath = $this->writeErrorReport($batch, $invalidRows);
+        $handle = $this->openErrorReport();
+        [$committed, $skipped] = $this->commitRows($batch, $handle);
+        $reportPath = $this->storeErrorReport($batch, $handle);
 
         $batch->error_report = $reportPath;
         $batch->status = ImportStatus::Committed;
         $batch->save();
+        app(PublicAggregateCache::class)->forgetAll();
+        $this->auditCommit($batch, $committed, $skipped, $reportPath);
+    }
 
+    private function auditCommit(ImportBatch $batch, int $committed, int $skipped, string $reportPath): void
+    {
         AuditLogger::record(
             'import.commit',
             'imports',
@@ -60,17 +47,86 @@ class ImportCommitter
             [],
             [
                 'committed' => $committed,
-                'skipped' => count($invalidRows),
+                'skipped' => $skipped,
                 'error_report' => $reportPath,
             ],
         );
+    }
+
+    /**
+     * @return array{0:int,1:int}
+     */
+    private function commitRows(ImportBatch $batch, mixed $handle): array
+    {
+        $counts = ['committed' => 0, 'skipped' => 0];
+
+        $batch->rows()->orderBy('id')->chunkById(
+            500,
+            fn ($rows) => $this->commitChunk($batch, $rows, $handle, $counts)
+        );
+
+        return [$counts['committed'], $counts['skipped']];
+    }
+
+    private function commitChunk(ImportBatch $batch, iterable $rows, mixed $handle, array &$counts): void
+    {
+        foreach ($rows as $row) {
+            $this->commitOneRow($batch, $row, $handle, $counts);
+        }
+    }
+
+    private function commitOneRow(ImportBatch $batch, ImportRow $row, mixed $handle, array &$counts): void
+    {
+        if (! $row->is_valid || ! empty($row->errors)) {
+            $this->skipRow($row, $handle, $counts);
+
+            return;
+        }
+
+        try {
+            DB::transaction(fn () => $this->commitRow($batch, $row));
+            $counts['committed']++;
+        } catch (\Throwable) {
+            $this->markInvalid($row);
+            $this->skipRow($row->refresh(), $handle, $counts);
+        }
+    }
+
+    private function skipRow(ImportRow $row, mixed $handle, array &$counts): void
+    {
+        $counts['skipped']++;
+        $this->writeErrorRow($handle, $row);
+    }
+
+    private function markInvalid(ImportRow $row): void
+    {
+        $row->errors = ['Gagal commit: data gagal diproses.'];
+        $row->is_valid = false;
+        $row->save();
     }
 
     private function commitRow(ImportBatch $batch, ImportRow $row): void
     {
         $data = $row->raw_json;
         $nikHash = NikHasher::hash((string) $data['nik']);
+        $household = $this->upsertHousehold($batch, $data);
+        $individual = Individual::firstOrNew(['nik_hash' => $nikHash]);
 
+        $individual->household_id = $household->id;
+        $individual->nik = (string) $data['nik'];
+        $individual->nama = $data['nama'];
+        $individual->source_import_id = $batch->id;
+        $individual->save();
+        if ($batch->jenis === ImportJenis::Bansos) {
+            $this->createDisbursement($data, $individual->id, $household->id, $batch->id);
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    private function upsertHousehold(ImportBatch $batch, array $data): Household
+    {
         $household = Household::firstOrNew([
             'no_kk_hash' => NikHasher::hash((string) $data['no_kk']),
         ]);
@@ -80,16 +136,7 @@ class ImportCommitter
         $household->source_import_id = $batch->id;
         $household->save();
 
-        $individual = Individual::firstOrNew(['nik_hash' => $nikHash]);
-        $individual->household_id = $household->id;
-        $individual->nik = (string) $data['nik'];
-        $individual->nama = $data['nama'];
-        $individual->source_import_id = $batch->id;
-        $individual->save();
-
-        if ($batch->jenis === ImportJenis::Bansos) {
-            $this->createDisbursement($data, $individual->id, $household->id, $batch->id);
-        }
+        return $household;
     }
 
     /**
@@ -99,10 +146,23 @@ class ImportCommitter
      */
     private function createDisbursement(array $data, int $individualId, int $householdId, int $batchId): void
     {
-        $programName = (string) ($data['program'] ?? 'Unknown');
+        $program = $this->programFor((string) ($data['program'] ?? 'Unknown'));
+        BansosDisbursement::firstOrCreate([
+            'program_id' => $program->id,
+            'individual_id' => $individualId,
+            'household_id' => $householdId,
+            'periode' => (string) ($data['periode'] ?? now()->format('Y-m')),
+            'source_import_id' => $batchId,
+        ], [
+            'nominal' => (int) ($data['jumlah'] ?? 0),
+            'status' => DisbursementStatus::Disalurkan,
+        ]);
+    }
 
-        $program = BansosProgram::firstOrCreate(
-            ['nama' => $programName],
+    private function programFor(string $name): BansosProgram
+    {
+        return BansosProgram::firstOrCreate(
+            ['nama' => $name],
             [
                 'jenis' => BansosJenis::Daerah,
                 'sumber_dana' => SumberDana::ApbdKota,
@@ -110,41 +170,38 @@ class ImportCommitter
                 'aktif' => true,
             ],
         );
-
-        BansosDisbursement::create([
-            'program_id' => $program->id,
-            'individual_id' => $individualId,
-            'household_id' => $householdId,
-            'periode' => (string) ($data['periode'] ?? now()->format('Y-m')),
-            'nominal' => (int) ($data['jumlah'] ?? 0),
-            'status' => DisbursementStatus::Disalurkan,
-            'source_import_id' => $batchId,
-        ]);
     }
 
-    /**
-     * @param  list<ImportRow>  $invalidRows
-     */
-    private function writeErrorReport(ImportBatch $batch, array $invalidRows): string
+    private function openErrorReport(): mixed
+    {
+        $handle = fopen('php://temp', 'r+');
+        fputcsv($handle, ['row_id', 'row_no', 'errors']);
+
+        return $handle;
+    }
+
+    private function storeErrorReport(ImportBatch $batch, mixed $handle): string
     {
         $path = 'imports/error-reports/batch-'.$batch->id.'.csv';
 
-        $handle = fopen('php://temp', 'r+');
-        fputcsv($handle, ['row_id', 'row_no', 'errors', 'data']);
-        foreach ($invalidRows as $row) {
-            fputcsv($handle, [
-                $row->id,
-                $row->row_no,
-                implode('; ', (array) $row->errors),
-                json_encode($row->raw_json, JSON_UNESCAPED_UNICODE),
-            ]);
-        }
         rewind($handle);
-        $csv = stream_get_contents($handle);
+        Storage::disk($this->importDisk())->put($path, $handle);
         fclose($handle);
 
-        Storage::disk('local')->put($path, $csv);
-
         return $path;
+    }
+
+    private function writeErrorRow(mixed $handle, ImportRow $row): void
+    {
+        fputcsv($handle, [
+            $row->id,
+            $row->row_no,
+            implode('; ', (array) $row->errors),
+        ]);
+    }
+
+    private function importDisk(): string
+    {
+        return (string) config('dinsos.import_disk', 'local');
     }
 }

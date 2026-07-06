@@ -42,23 +42,31 @@ class UpdateBansosDisbursementRequest extends FormRequest
         $validator->after(function (Validator $v) {
             /** @var BansosDisbursement $disbursement */
             $disbursement = $this->route('disbursement');
+            [$individualId, $householdId] = $this->effectiveRecipientIds($disbursement);
 
-            // Effective value = request value if key present, else current persisted value.
-            $effectiveIndividualId = $this->has('individual_id')
-                ? $this->input('individual_id')
-                : $disbursement->individual_id;
-
-            $effectiveHouseholdId = $this->has('household_id')
-                ? $this->input('household_id')
-                : $disbursement->household_id;
-
-            if ($effectiveIndividualId === null && $effectiveHouseholdId === null) {
-                $v->errors()->add(
-                    'individual_id',
-                    'Minimal satu dari penerima individu atau keluarga harus diisi.'
-                );
+            if ($individualId === null && $householdId === null) {
+                $this->addRecipientError($v);
             }
         });
+    }
+
+    /**
+     * @return array{0: mixed, 1: mixed}
+     */
+    private function effectiveRecipientIds(BansosDisbursement $disbursement): array
+    {
+        return [
+            $this->has('individual_id') ? $this->input('individual_id') : $disbursement->individual_id,
+            $this->has('household_id') ? $this->input('household_id') : $disbursement->household_id,
+        ];
+    }
+
+    private function addRecipientError(Validator $validator): void
+    {
+        $validator->errors()->add(
+            'individual_id',
+            'Minimal satu dari penerima individu atau keluarga harus diisi.'
+        );
     }
 
     /**

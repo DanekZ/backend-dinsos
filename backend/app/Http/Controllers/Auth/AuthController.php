@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -13,43 +14,20 @@ class AuthController extends Controller
 {
     public function login(Request $request): JsonResponse
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ], [
-            'email.required' => 'Email wajib diisi.',
-            'email.email' => 'Format email tidak valid.',
-            'password.required' => 'Kata sandi wajib diisi.',
-        ]);
-
+        $credentials = $this->credentials($request);
         $user = User::where('email', $credentials['email'])->first();
 
-        if (! $user || $user->password === null || ! Hash::check($credentials['password'], $user->password)) {
-            throw ValidationException::withMessages([
-                'email' => ['Email atau kata sandi salah.'],
-            ])->status(422);
+        if (! $this->validPassword($user, $credentials['password'])) {
+            $this->rejectLogin();
         }
-
         if (! $user->aktif) {
-            return response()->json([
-                'message' => 'Akun Anda tidak aktif.',
-                'errors' => ['email' => ['Akun Anda tidak aktif.']],
-            ], 403);
+            return $this->inactiveResponse();
         }
 
         $token = $user->createToken('staff-api', ['staff'])->plainTextToken;
+        $this->auditLogin($user);
 
-        return response()->json([
-            'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'nama' => $user->nama,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'is_break_glass' => $user->is_break_glass,
-                'kelurahan_scope_id' => $user->kelurahan_scope_id,
-            ],
-        ]);
+        return response()->json(['token' => $token, 'user' => $this->userPayload($user)]);
     }
 
     public function logout(Request $request): JsonResponse
@@ -63,17 +41,63 @@ class AuthController extends Controller
 
     public function me(Request $request): JsonResponse
     {
-        $user = $request->user();
+        return response()->json(['user' => $this->userPayload($request->user())]);
+    }
 
+    private function credentials(Request $request): array
+    {
+        return $request->validate([
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ], $this->credentialMessages());
+    }
+
+    private function credentialMessages(): array
+    {
+        return [
+            'email.required' => 'Email wajib diisi.',
+            'email.email' => 'Format email tidak valid.',
+            'password.required' => 'Kata sandi wajib diisi.',
+        ];
+    }
+
+    private function validPassword(?User $user, string $password): bool
+    {
+        return $user?->password !== null && Hash::check($password, $user->password);
+    }
+
+    private function rejectLogin(): never
+    {
+        throw ValidationException::withMessages([
+            'email' => ['Email atau kata sandi salah.'],
+        ])->status(422);
+    }
+
+    private function inactiveResponse(): JsonResponse
+    {
         return response()->json([
-            'user' => [
-                'id' => $user->id,
-                'nama' => $user->nama,
-                'email' => $user->email,
-                'role' => $user->role->value,
-                'is_break_glass' => $user->is_break_glass,
-                'kelurahan_scope_id' => $user->kelurahan_scope_id,
-            ],
+            'message' => 'Akun Anda tidak aktif.',
+            'errors' => ['email' => ['Akun Anda tidak aktif.']],
+        ], 403);
+    }
+
+    private function auditLogin(User $user): void
+    {
+        AuditLogger::record('auth.login', User::class, $user->id, [], [
+            'role' => $user->role->value,
+            'is_break_glass' => $user->is_break_glass,
         ]);
+    }
+
+    private function userPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'nama' => $user->nama,
+            'email' => $user->email,
+            'role' => $user->role->value,
+            'is_break_glass' => $user->is_break_glass,
+            'kelurahan_scope_id' => $user->kelurahan_scope_id,
+        ];
     }
 }

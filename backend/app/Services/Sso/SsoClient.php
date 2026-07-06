@@ -34,13 +34,24 @@ class SsoClient
      */
     public function authorizeUrl(array $opts): string
     {
+        $this->assertAuthorizeOptions($opts);
+
+        return rtrim((string) config('sso.endpoints.authorize'), '?')
+            .'?'.http_build_query($this->authorizeParams($opts), '', '&', PHP_QUERY_RFC3986);
+    }
+
+    private function assertAuthorizeOptions(array $opts): void
+    {
         foreach (['state', 'nonce', 'code_challenge'] as $required) {
             if (! isset($opts[$required]) || $opts[$required] === '') {
                 throw new InvalidArgumentException("Missing required option [{$required}] for authorizeUrl.");
             }
         }
+    }
 
-        $params = [
+    private function authorizeParams(array $opts): array
+    {
+        return [
             'response_type' => 'code',
             'client_id' => (string) config('sso.client_id'),
             'redirect_uri' => (string) config('sso.redirect_uri'),
@@ -50,9 +61,6 @@ class SsoClient
             'code_challenge' => $opts['code_challenge'],
             'code_challenge_method' => 'S256',
         ];
-
-        return rtrim((string) config('sso.endpoints.authorize'), '?')
-            .'?'.http_build_query($params, '', '&', PHP_QUERY_RFC3986);
     }
 
     /**

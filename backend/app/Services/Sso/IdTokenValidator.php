@@ -46,29 +46,37 @@ class IdTokenValidator
      */
     private function decodeWithKey(string $idToken, string $kid, bool $retryOnSignatureFailure): array
     {
-        $key = $this->jwks->getSigningKey($kid);
-
         try {
-            return (array) JWT::decode($idToken, $key);
+            return $this->decodeJwt($idToken, $kid);
         } catch (ExpiredException) {
             throw InvalidIdTokenException::for('token expired');
         } catch (BeforeValidException) {
             throw InvalidIdTokenException::for('token not yet valid');
         } catch (SignatureInvalidException) {
-            if ($retryOnSignatureFailure) {
-                // The SSO may have rotated the key under the same kid.
-                // Bust the cache and try one more time with fresh JWKS.
-                $this->jwks->bustCache();
-
-                return $this->decodeWithKey($idToken, $kid, retryOnSignatureFailure: false);
-            }
-
-            throw InvalidIdTokenException::for('signature verification failed');
+            return $this->retryAfterSignatureFailure($idToken, $kid, $retryOnSignatureFailure);
         } catch (UnexpectedValueException) {
             throw InvalidIdTokenException::for('malformed token');
         } catch (Throwable) {
             throw InvalidIdTokenException::for('decode failed');
         }
+    }
+
+    /** @return array<string,mixed> */
+    private function decodeJwt(string $idToken, string $kid): array
+    {
+        return (array) JWT::decode($idToken, $this->jwks->getSigningKey($kid));
+    }
+
+    /** @return array<string,mixed> */
+    private function retryAfterSignatureFailure(string $idToken, string $kid, bool $shouldRetry): array
+    {
+        if (! $shouldRetry) {
+            throw InvalidIdTokenException::for('signature verification failed');
+        }
+
+        $this->jwks->bustCache();
+
+        return $this->decodeWithKey($idToken, $kid, retryOnSignatureFailure: false);
     }
 
     private function kidFromHeader(string $idToken): string
@@ -92,7 +100,7 @@ class IdTokenValidator
      * OIDC requires `exp`. firebase/php-jwt only checks expiry when `exp` is present,
      * so a validly-signed token without `exp` would never expire. Reject such tokens.
      *
-     * @param array<string,mixed> $claims
+     * @param  array<string,mixed>  $claims
      */
     private function assertExpPresent(array $claims): void
     {

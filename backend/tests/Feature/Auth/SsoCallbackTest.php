@@ -2,11 +2,15 @@
 
 declare(strict_types=1);
 
+use App\Enums\UserRole;
+use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Tests\Support\SsoTestKeys; // imported for type hint usage in test bodies
+use Tests\Support\SsoTestKeys;
+
+// imported for type hint usage in test bodies
 
 uses(RefreshDatabase::class);
 
@@ -21,11 +25,10 @@ beforeEach(function () {
     config()->set('sso.default_new_user_role', 'penerima');
 
     // Local EC P-256 keypair + matching JWKS — no real SSO touched.
-    $this->keys = new SsoTestKeys();
+    $this->keys = new SsoTestKeys;
 
     Cache::flush();
 });
-
 
 it('completes the full SSO login: redirect stores state, callback provisions a penerima and returns a token', function () {
     // 1. Start the flow to obtain a real server-stored state.
@@ -61,6 +64,8 @@ it('completes the full SSO login: redirect stores state, callback provisions a p
     $user = User::where('sso_sub', 'sso-user-001')->first();
     expect($user)->not->toBeNull()
         ->and($user->role->value)->toBe('penerima');
+    expect(AuditLog::where('action', 'auth.sso.login')->first()?->actor_sub)
+        ->toBe('sso-user-001');
 
     // 4. The minted token authenticates a follow-up /api/auth/me request.
     $token = $response->json('token');
@@ -101,7 +106,7 @@ it('keeps an existing staff role on login and mints a staff-ability token', func
         'sso_sub' => 'sso-staff-001',
         'email' => 'admin@dinsos.test',
         'nama' => 'Admin Dinsos',
-        'role' => \App\Enums\UserRole::admin,
+        'role' => UserRole::admin,
         'aktif' => true,
     ]);
 
@@ -124,7 +129,7 @@ it('keeps an existing staff role on login and mints a staff-ability token', func
         ->assertJsonPath('user.role', 'admin');
 
     $user = $staff->fresh();
-    expect($user->role)->toBe(\App\Enums\UserRole::admin); // SSO never downgraded the role.
+    expect($user->role)->toBe(UserRole::admin); // SSO never downgraded the role.
 
     $dbToken = $user->tokens()->latest('id')->first();
     expect($dbToken->abilities)->toContain('staff')

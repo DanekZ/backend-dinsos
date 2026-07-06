@@ -16,20 +16,28 @@ class EnsureRole
         $user = $request->user();
 
         if ($user === null) {
-            return response()->json([
-                'message' => 'Tidak terautentikasi.',
-                'errors' => [],
-            ], 401);
+            return $this->unauthenticatedResponse();
         }
 
-        $currentRole = $user->role->value;
-
-        if (! in_array($currentRole, $roles, true)) {
-            return response()->json([
-                'message' => 'Anda tidak memiliki hak akses untuk tindakan ini.',
-            ], 403);
+        if (! in_array($user->role->value, $roles, true)) {
+            return $this->forbiddenResponse();
         }
 
         return $next($request);
+    }
+
+    private function unauthenticatedResponse(): Response
+    {
+        return response()->json([
+            'message' => 'Tidak terautentikasi.',
+            'errors' => [],
+        ], 401);
+    }
+
+    private function forbiddenResponse(): Response
+    {
+        return response()->json([
+            'message' => 'Anda tidak memiliki hak akses untuk tindakan ini.',
+        ], 403);
     }
 }

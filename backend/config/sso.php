@@ -21,6 +21,9 @@ return [
     // consume it and strip it from the URL (see Plan 5, Task 5).
     'spa_callback_url' => env('SSO_SPA_CALLBACK_URL', 'http://localhost:5173/auth/sso/callback'),
 
+    // Where the SSO sends back-channel logout tokens.
+    'backchannel_logout_uri' => env('SSO_BACKCHANNEL_LOGOUT_URI', 'http://127.0.0.1:8000/api/auth/sso/backchannel'),
+
     // DinSos owns authorization. New SSO identities default to this role.
     // NEVER assign staff roles from SSO claims.
     'default_new_user_role' => env('SSO_DEFAULT_NEW_USER_ROLE', 'penerima'),
@@ -41,4 +44,18 @@ return [
 
     // JWKS cache TTL in seconds.
     'jwks_cache_ttl' => (int) env('SSO_JWKS_CACHE_TTL', 600),
+
+    'production' => [
+        'staff_client_registered' => env('SSO_PROD_STAFF_CLIENT_REGISTERED', false),
+        'warga_client_registered' => env('SSO_PROD_WARGA_CLIENT_REGISTERED', false),
+        'api_audience' => env('SSO_API_AUDIENCE', 'TBD_SSO_API_AUDIENCE'),
+        'web_origin' => env('FRONTEND_URL', 'http://localhost:5173'),
+        'cors_allowed_origins' => env('SSO_CORS_ALLOWED_ORIGINS'),
+        'flutter_app_link_verified' => env('SSO_FLUTTER_APP_LINK_VERIFIED', false),
+        'citizen_identity_decision' => env('SSO_CITIZEN_IDENTITY_DECISION', 'TBD_CITIZEN_IDENTITY_DECISION'),
+        'otp_gateway_decision' => env('SSO_OTP_GATEWAY_DECISION', 'TBD_OTP_GATEWAY_DECISION'),
+        'staff_login_tested_at' => env('SSO_STAFF_LOGIN_TESTED_AT'),
+        'warga_login_tested_at' => env('SSO_WARGA_LOGIN_TESTED_AT'),
+        'runbook' => env('SSO_PROD_RUNBOOK', base_path('../docs/runbooks/sso-production.md')),
+    ],
 ];

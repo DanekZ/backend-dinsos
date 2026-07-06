@@ -35,6 +35,15 @@ npm install
 npm run dev
 ```
 
+### Build for Cloudflare Pages Staging
+
+```sh
+cp .env.staging.example .env.staging
+VITE_API_BASE_URL=https://TBD_DINSOS_STAGING_API_HOST/api npm run build
+```
+
+Cloudflare Pages uses `public/_redirects` so Vue routes keep working after refresh.
+
 ### Type-Check, Compile and Minify for Production
 
 ```sh

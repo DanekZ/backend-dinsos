@@ -39,7 +39,10 @@ it('membuat user break-glass dengan role admin', function () {
 });
 
 it('mengikat sso_sub ke nik_hash dengan linked_via manual', function () {
+    $user = User::factory()->create(['role' => UserRole::penerima]);
+
     $link = RecipientLink::create([
+        'user_id' => $user->id,
         'sso_sub' => 'sso-warga-001',
         'nik_hash' => str_repeat('a', 64),
         'linked_via' => LinkedVia::manual,
@@ -49,6 +52,7 @@ it('mengikat sso_sub ke nik_hash dengan linked_via manual', function () {
     $link->refresh();
 
     expect($link->linked_via)->toBe(LinkedVia::manual);
+    expect($link->user_id)->toBe($user->id);
     expect($link->nik_hash)->toBe(str_repeat('a', 64));
     expect($link->verified_at)->not->toBeNull();
 });

@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Model;
 class RecipientLink extends Model
 {
     protected $fillable = [
+        'user_id',
         'sso_sub',
         'nik_hash',
         'linked_via',

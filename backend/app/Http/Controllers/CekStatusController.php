@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\BansosDisbursement;
 use App\Models\Individual;
 use App\Models\RecipientLink;
+use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,51 +14,59 @@ class CekStatusController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $link = $this->verifiedLink($request->user());
+        $individual = $link ? $this->linkedIndividual($link) : null;
 
-        /** @var RecipientLink|null $link */
-        $link = RecipientLink::query()
+        if ($individual === null) {
+            return $this->unlinkedResponse();
+        }
+
+        $this->auditCheck($individual);
+
+        return response()->json(['data' => $this->payload($individual)]);
+    }
+
+    private function verifiedLink(User $user): ?RecipientLink
+    {
+        return $this->linkByUser($user) ?? $this->linkBySsoSub($user);
+    }
+
+    private function linkByUser(User $user): ?RecipientLink
+    {
+        return RecipientLink::query()
             ->where('user_id', $user->id)
             ->whereNotNull('verified_at')
             ->first();
+    }
 
-        if ($link === null && $user->sso_sub !== null) {
-            $link = RecipientLink::query()
-                ->where('sso_sub', $user->sso_sub)
-                ->whereNotNull('verified_at')
-                ->first();
+    private function linkBySsoSub(User $user): ?RecipientLink
+    {
+        if ($user->sso_sub === null) {
+            return null;
         }
 
-        if ($link === null) {
-            return response()->json([
-                'message' => 'Akun belum tertaut ke data penerima.',
-            ], 409);
-        }
+        return RecipientLink::query()
+            ->where('sso_sub', $user->sso_sub)
+            ->whereNotNull('verified_at')
+            ->first();
+    }
 
-        $individual = Individual::query()
+    private function linkedIndividual(RecipientLink $link): ?Individual
+    {
+        return Individual::query()
             ->where('nik_hash', $link->nik_hash)
             ->first();
+    }
 
-        if ($individual === null) {
-            return response()->json([
-                'message' => 'Akun belum tertaut ke data penerima.',
-            ], 409);
-        }
+    private function unlinkedResponse(): JsonResponse
+    {
+        return response()->json([
+            'message' => 'Akun belum tertaut ke data penerima.',
+        ], 409);
+    }
 
-        $disbursements = BansosDisbursement::query()
-            ->where('individual_id', $individual->id)
-            ->orderByDesc('tanggal_salur')
-            ->get()
-            ->map(fn (BansosDisbursement $d) => [
-                'id'           => $d->id,
-                'program_id'   => $d->program_id,
-                'periode'      => $d->periode,
-                'nominal'      => $d->nominal,
-                'status'       => $d->status instanceof \BackedEnum ? $d->status->value : $d->status,
-                'tanggal_salur' => optional($d->tanggal_salur)->toDateString(),
-            ])
-            ->all();
-
+    private function auditCheck(Individual $individual): void
+    {
         AuditLogger::record(
             action: 'penerima.cek_status',
             entity: 'individual',
@@ -65,19 +74,44 @@ class CekStatusController extends Controller
             before: [],
             after: [],
         );
+    }
 
-        $desil = $individual->household?->desil;
+    private function payload(Individual $individual): array
+    {
+        return [
+            'profil' => ['nama' => $individual->nama, 'nik' => $individual->nik],
+            'desil' => $individual->household?->desil,
+            'difabel' => (bool) $individual->is_difabel,
+            'disbursements' => $this->disbursements($individual),
+        ];
+    }
 
-        return response()->json([
-            'data' => [
-                'profil' => [
-                    'nama' => $individual->nama,
-                    'nik'  => $individual->nik,
-                ],
-                'desil'         => $desil,
-                'difabel'       => (bool) $individual->is_difabel,
-                'disbursements' => $disbursements,
-            ],
-        ]);
+    private function disbursements(Individual $individual): array
+    {
+        return BansosDisbursement::query()
+            ->where('individual_id', $individual->id)
+            ->orderByDesc('tanggal_salur')
+            ->get()
+            ->map(fn (BansosDisbursement $d) => $this->disbursement($d))
+            ->all();
+    }
+
+    private function disbursement(BansosDisbursement $disbursement): array
+    {
+        return [
+            'id' => $disbursement->id,
+            'program_id' => $disbursement->program_id,
+            'periode' => $disbursement->periode,
+            'nominal' => $disbursement->nominal,
+            'status' => $this->statusValue($disbursement),
+            'tanggal_salur' => optional($disbursement->tanggal_salur)->toDateString(),
+        ];
+    }
+
+    private function statusValue(BansosDisbursement $disbursement): string
+    {
+        return $disbursement->status instanceof \BackedEnum
+            ? $disbursement->status->value
+            : $disbursement->status;
     }
 }

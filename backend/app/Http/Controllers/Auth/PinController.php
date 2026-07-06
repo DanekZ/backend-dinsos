@@ -20,144 +20,183 @@ class PinController extends Controller
 
     private const LOCK_MINUTES = 15;
 
-    /**
-     * Authenticated penerima sets/updates the PIN bound to their linked nik_hash.
-     */
     public function setPin(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'pin' => ['required', 'string', 'regex:/^\d{6}$/'],
-        ]);
-
         $user = $request->user();
-
-        $link = DB::table('recipient_links')
-            ->where('user_id', $user->id)
-            ->whereNotNull('verified_at')
-            ->first();
+        $pin = $this->validatedPin($request);
+        $link = $this->verifiedLink($user->id);
 
         if ($link === null) {
-            throw ValidationException::withMessages([
-                'nik' => ['NIK belum tertaut. Lakukan penautan terlebih dahulu.'],
-            ])->status(422);
+            $this->rejectUnlinked();
         }
 
-        PinCredential::updateOrCreate(
-            ['nik_hash' => $link->nik_hash],
-            [
-                'pin' => $validated['pin'],
-                'failed_attempts' => 0,
-                'locked_until' => null,
-            ],
-        );
-
+        $this->savePin($link->nik_hash, $pin);
         AuditLogger::record('pin.set', 'User', $user->id, [], ['nik_hash' => $link->nik_hash]);
 
         return response()->json(['message' => 'PIN berhasil disimpan.']);
     }
 
-    /**
-     * NIK + PIN -> mint a penerima Sanctum token. Generic errors, lockout after 5 fails.
-     */
     public function login(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'nik' => ['required', 'string'],
-            'pin' => ['required', 'string'],
-        ]);
-
-        $nikHash = NikHasher::hash($validated['nik']);
-        $cred = PinCredential::where('nik_hash', $nikHash)->first();
-
-        // No credential: generic failure, never reveal existence.
-        if ($cred === null) {
-            // Intentional: same generic error whether NIK exists or not.
-            throw ValidationException::withMessages([
-                'nik' => ['NIK atau PIN salah.'],
-            ])->status(422);
-        }
-
-        // Lock expiry: reset counters so a post-expiry wrong PIN doesn't immediately re-lock.
-        if ($cred->locked_until !== null && ! $cred->locked_until->isFuture()) {
-            $cred->failed_attempts = 0;
-            $cred->locked_until = null;
-            $cred->save();
-        }
-
-        // Locked: reject with generic message — do NOT reveal lock state per NIK.
-        if ($cred->isLocked()) {
-            throw ValidationException::withMessages([
-                'nik' => ['NIK atau PIN salah.'],
-            ])->status(422);
-        }
-
-        // Wrong PIN: increment + maybe lock. Use raw attribute to bypass 'hashed' cast.
-        if (! Hash::check($validated['pin'], $cred->getAttributes()['pin'])) {
-            $cred->failed_attempts++;
-
-            if ($cred->failed_attempts >= self::MAX_ATTEMPTS) {
-                $cred->locked_until = now()->addMinutes(self::LOCK_MINUTES);
-            }
-
-            $cred->save();
-
-            throw ValidationException::withMessages([
-                'nik' => ['NIK atau PIN salah.'],
-            ])->status(422);
-        }
-
-        // Success: reset counters, resolve/create penerima user + link, mint token.
-        $cred->failed_attempts = 0;
-        $cred->locked_until = null;
-        $cred->save();
-
-        $user = $this->resolvePenerima($nikHash);
-
-        $token = $user->createToken('penerima-pin', ['penerima'])->plainTextToken;
+        $validated = $this->validatedLogin($request);
+        $cred = $this->credentialFor($validated['nik']);
+        $this->acceptCredential($cred, $validated['pin']);
+        $user = $this->resolvePenerima($cred->nik_hash);
 
         AuditLogger::record('pin.login.success', 'User', $user->id, [], []);
 
-        return response()->json([
-            'token' => $token,
-            'user' => [
-                'id' => $user->id,
-                'role' => $user->role->value,
-            ],
+        return response()->json($this->tokenPayload($user));
+    }
+
+    private function credentialFor(string $nik): PinCredential
+    {
+        $cred = PinCredential::where('nik_hash', NikHasher::hash($nik))->first();
+
+        if ($cred === null) {
+            $this->rejectPinLogin();
+        }
+
+        return $cred;
+    }
+
+    private function acceptCredential(PinCredential $cred, string $pin): void
+    {
+        $this->clearExpiredLock($cred);
+        if ($cred->isLocked()) {
+            $this->rejectPinLogin();
+        }
+        if (! $this->pinMatches($cred, $pin)) {
+            $this->recordFailedLogin($cred);
+        }
+
+        $this->resetFailures($cred);
+    }
+
+    private function validatedPin(Request $request): string
+    {
+        return $request->validate([
+            'pin' => ['required', 'string', 'regex:/^\d{6}$/'],
+        ])['pin'];
+    }
+
+    private function validatedLogin(Request $request): array
+    {
+        return $request->validate([
+            'nik' => ['required', 'string'],
+            'pin' => ['required', 'string'],
         ]);
     }
 
-    /**
-     * Find or create the penerima User linked to the given nik_hash via recipient_links.
-     */
+    private function verifiedLink(int $userId): ?object
+    {
+        return DB::table('recipient_links')
+            ->where('user_id', $userId)
+            ->whereNotNull('verified_at')
+            ->first();
+    }
+
+    private function savePin(string $nikHash, string $pin): void
+    {
+        PinCredential::updateOrCreate(
+            ['nik_hash' => $nikHash],
+            ['pin' => $pin, 'failed_attempts' => 0, 'locked_until' => null],
+        );
+    }
+
+    private function rejectUnlinked(): never
+    {
+        throw ValidationException::withMessages([
+            'nik' => ['NIK belum tertaut. Lakukan penautan terlebih dahulu.'],
+        ])->status(422);
+    }
+
+    private function rejectPinLogin(): never
+    {
+        throw ValidationException::withMessages([
+            'nik' => ['NIK atau PIN salah.'],
+        ])->status(422);
+    }
+
+    private function clearExpiredLock(PinCredential $cred): void
+    {
+        if ($cred->locked_until === null || $cred->locked_until->isFuture()) {
+            return;
+        }
+
+        $cred->forceFill(['failed_attempts' => 0, 'locked_until' => null])->save();
+    }
+
+    private function pinMatches(PinCredential $cred, string $pin): bool
+    {
+        return Hash::check($pin, $cred->getAttributes()['pin']);
+    }
+
+    private function recordFailedLogin(PinCredential $cred): never
+    {
+        $cred->failed_attempts++;
+        if ($cred->failed_attempts >= self::MAX_ATTEMPTS) {
+            $cred->locked_until = now()->addMinutes(self::LOCK_MINUTES);
+        }
+        $cred->save();
+        $this->rejectPinLogin();
+    }
+
+    private function resetFailures(PinCredential $cred): void
+    {
+        $cred->forceFill(['failed_attempts' => 0, 'locked_until' => null])->save();
+    }
+
+    private function tokenPayload(User $user): array
+    {
+        return [
+            'token' => $user->createToken('penerima-pin', ['penerima'])->plainTextToken,
+            'user' => ['id' => $user->id, 'role' => $user->role->value],
+        ];
+    }
+
     private function resolvePenerima(string $nikHash): User
     {
-        return DB::transaction(function () use ($nikHash) {
-            $link = DB::table('recipient_links')->where('nik_hash', $nikHash)->first();
+        return DB::transaction(fn () => $this->existingPenerima($nikHash) ?? $this->newPenerima($nikHash));
+    }
 
-            if ($link !== null && $link->user_id !== null) {
-                return User::findOrFail($link->user_id);
-            }
+    private function existingPenerima(string $nikHash): ?User
+    {
+        $link = DB::table('recipient_links')->where('nik_hash', $nikHash)->first();
 
-            $user = User::create([
-                'nama' => 'Penerima',
-                'role' => UserRole::penerima,
-                'aktif' => true,
-                'password' => null,
-            ]);
+        return $link?->user_id ? User::findOrFail($link->user_id) : null;
+    }
 
-            DB::table('recipient_links')->updateOrInsert(
-                ['nik_hash' => $nikHash],
-                [
-                    'user_id' => $user->id,
-                    'sso_sub' => null,
-                    'linked_via' => 'manual',
-                    'verified_at' => now(),
-                    'updated_at' => now(),
-                    'created_at' => now(),
-                ],
-            );
+    private function newPenerima(string $nikHash): User
+    {
+        $user = User::create([
+            'nama' => 'Penerima',
+            'role' => UserRole::penerima,
+            'aktif' => true,
+            'password' => null,
+        ]);
 
-            return $user;
-        });
+        $this->upsertRecipientLink($nikHash, $user);
+
+        return $user;
+    }
+
+    private function upsertRecipientLink(string $nikHash, User $user): void
+    {
+        DB::table('recipient_links')->updateOrInsert(
+            ['nik_hash' => $nikHash],
+            $this->recipientLinkPayload($user),
+        );
+    }
+
+    private function recipientLinkPayload(User $user): array
+    {
+        return [
+            'user_id' => $user->id,
+            'sso_sub' => null,
+            'linked_via' => 'manual',
+            'verified_at' => now(),
+            'updated_at' => now(),
+            'created_at' => now(),
+        ];
     }
 }

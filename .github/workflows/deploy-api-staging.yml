@@ -1,0 +1,134 @@
+name: Deploy API Staging
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/deploy-api-staging.yml"
+      - "backend/**"
+      - "compose.staging.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-api-staging
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: dinsos_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_USER: leavend
+        options: >-
+          --health-cmd "pg_isready -U leavend -d dinsos_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_DATABASE: dinsos_test
+      DB_HOST: 127.0.0.1
+      DB_PASSWORD: ""
+      DB_PORT: 5432
+      DB_USERNAME: leavend
+      DINSOS_PII_PEPPER: test-pepper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          coverage: none
+          extensions: bcmath, intl, pcntl, pdo_pgsql, pgsql, redis
+          php-version: "8.4"
+      - uses: ramsey/composer-install@v3
+        with:
+          working-directory: backend
+      - run: composer audit --locked
+      - run: cp .env.example .env
+      - run: php artisan key:generate
+      - run: php artisan migrate:fresh --seed --force
+      - run: vendor/bin/pest
+      - run: docker build -t dinsos-backend:staging-check backend
+        working-directory: .
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: staging
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      vars.DINSOS_DEPLOY_API_STAGING == 'true')
+    env:
+      DINSOS_STAGING_BASE_URL: ${{ vars.DINSOS_STAGING_BASE_URL }}
+      DINSOS_STAGING_REPO_PATH: ${{ vars.DINSOS_STAGING_REPO_PATH }}
+      DINSOS_STAGING_STORAGE_DISK: ${{ vars.DINSOS_STAGING_STORAGE_DISK || 'local' }}
+      STAGING_SSH_HOST: ${{ vars.STAGING_SSH_HOST }}
+      STAGING_SSH_PORT: ${{ vars.STAGING_SSH_PORT || '22' }}
+      STAGING_SSH_USER: ${{ vars.STAGING_SSH_USER }}
+      STAGING_SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+      STAGING_SSH_PRIVATE_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guard staging inputs
+        run: |
+          : "${DINSOS_STAGING_BASE_URL:?Set DINSOS_STAGING_BASE_URL}"
+          : "${DINSOS_STAGING_REPO_PATH:?Set DINSOS_STAGING_REPO_PATH}"
+          : "${STAGING_SSH_HOST:?Set STAGING_SSH_HOST}"
+          : "${STAGING_SSH_KNOWN_HOSTS:?Set STAGING_SSH_KNOWN_HOSTS}"
+          : "${STAGING_SSH_PRIVATE_KEY:?Set STAGING_SSH_PRIVATE_KEY}"
+          : "${STAGING_SSH_USER:?Set STAGING_SSH_USER}"
+          case "$DINSOS_STAGING_BASE_URL" in https://*) ;; *) exit 1;; esac
+          case "$DINSOS_STAGING_REPO_PATH" in /*) ;; *) exit 1;; esac
+          case "$DINSOS_STAGING_REPO_PATH" in *[[:space:]]*) exit 1;; esac
+      - name: Prepare SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$STAGING_SSH_PRIVATE_KEY" > ~/.ssh/staging_key
+          printf '%s\n' "$STAGING_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/staging_key ~/.ssh/known_hosts
+      - name: Sync release files
+        run: |
+          ssh -i ~/.ssh/staging_key -p "$STAGING_SSH_PORT" "$STAGING_SSH_USER@$STAGING_SSH_HOST" \
+            "mkdir -p '$DINSOS_STAGING_REPO_PATH'"
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/staging_key -p $STAGING_SSH_PORT" \
+            --exclude ".git/" \
+            --exclude ".wrangler/" \
+            --exclude "backend/.env" \
+            --exclude "backend/storage/" \
+            --exclude "backend/vendor/" \
+            --exclude "web/dist/" \
+            --exclude "web/node_modules/" \
+            ./ "$STAGING_SSH_USER@$STAGING_SSH_HOST:$DINSOS_STAGING_REPO_PATH/"
+      - name: Deploy containers
+        run: |
+          ssh -i ~/.ssh/staging_key -p "$STAGING_SSH_PORT" "$STAGING_SSH_USER@$STAGING_SSH_HOST" \
+            bash -s -- "$DINSOS_STAGING_REPO_PATH" "$DINSOS_STAGING_BASE_URL" "$DINSOS_STAGING_STORAGE_DISK" <<'REMOTE'
+          set -euo pipefail
+          cd "$1"
+          base_url="$2"
+          storage_disk="$3"
+          test -f backend/.env
+          compose="docker compose --env-file backend/.env -f compose.staging.yml"
+          $compose up -d --build --remove-orphans db redis api queue scheduler
+          $compose exec -T api php artisan migrate --force
+          $compose exec -T api php artisan optimize:clear
+          $compose exec -T api php artisan config:cache
+          $compose exec -T api php artisan view:cache
+          $compose restart api queue scheduler
+          $compose exec -T api php artisan dinsos:deployment:smoke --base-url="$base_url" --storage-disk="$storage_disk"
+          $compose ps
+          REMOTE

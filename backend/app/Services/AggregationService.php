@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\DisabilityType;
 use App\Enums\DisbursementStatus;
 use App\Models\BansosDisbursement;
 use App\Models\Disability;
@@ -18,14 +19,10 @@ class AggregationService
             ->distinct('individual_id')
             ->count('individual_id');
 
-        $jumlahDifabel = (int) Individual::query()
-            ->where('is_difabel', true)
-            ->count();
-
         return [
             'total_penerima' => $totalPenerima,
             'total_dana' => $this->totalDana(),
-            'jumlah_difabel' => $jumlahDifabel,
+            'jumlah_difabel' => $this->jumlahDifabel(),
         ];
     }
 
@@ -74,13 +71,20 @@ class AggregationService
 
         $result = [];
         foreach ($rows as $row) {
-            $jenis = $row->jenis instanceof \App\Enums\DisabilityType
+            $jenis = $row->jenis instanceof DisabilityType
                 ? $row->jenis->value
                 : (string) $row->jenis;
             $result[$jenis] = (int) $row->jumlah;
         }
 
         return $result;
+    }
+
+    public function jumlahDifabel(): int
+    {
+        return (int) Individual::query()
+            ->where('is_difabel', true)
+            ->count();
     }
 
     public function totalDana(): int

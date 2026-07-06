@@ -7,6 +7,7 @@ use App\Http\Requests\Staff\StoreIndividualRequest;
 use App\Http\Requests\Staff\UpdateIndividualRequest;
 use App\Http\Resources\Staff\StaffIndividualResource;
 use App\Models\Individual;
+use App\Services\PublicPortal\PublicAggregateCache;
 use App\Support\Audit\AuditLogger;
 use App\Support\Pii\NikHasher;
 use Illuminate\Database\QueryException;
@@ -21,32 +22,19 @@ class IndividualController extends Controller
     public function index(Request $request): AnonymousResourceCollection
     {
         $query = Individual::query()->with(['household.kelurahan', 'disabilities']);
-
-        if ($request->filled('household_id')) {
-            $query->where('household_id', $request->integer('household_id'));
-        }
-
-        if ($request->has('is_difabel') && $request->query('is_difabel') !== null && $request->query('is_difabel') !== '') {
-            $query->where('is_difabel', filter_var($request->query('is_difabel'), FILTER_VALIDATE_BOOLEAN));
-        }
-
-        if ($request->filled('kelurahan')) {
-            $kelurahanId = $request->integer('kelurahan');
-            $query->whereHas('household', function ($q) use ($kelurahanId) {
-                $q->where('kelurahan_id', $kelurahanId);
-            });
-        }
+        $this->applyFilters($query, $request);
 
         $perPage = min(max((int) $request->integer('per_page', 15), 1), 100);
 
-        $individuals = $query->orderByDesc('id')->paginate(perPage: $perPage);
-
-        return StaffIndividualResource::collection($individuals);
+        return StaffIndividualResource::collection(
+            $query->orderByDesc('id')->paginate(perPage: $perPage)
+        );
     }
 
     public function show(Individual $individual): StaffIndividualResource
     {
         $individual->load(['household.kelurahan', 'disabilities']);
+        AuditLogger::record('individual.view_detail', 'Individual', $individual->id, [], $this->auditSnapshot($individual));
 
         return new StaffIndividualResource($individual);
     }
@@ -54,38 +42,18 @@ class IndividualController extends Controller
     public function store(StoreIndividualRequest $request): JsonResponse
     {
         $data = $request->validated();
-
         $this->assertNikUnique($data['nik']);
 
         try {
-            $individual = DB::transaction(function () use ($data) {
-                $individual = Individual::create([
-                    'nik'               => $data['nik'],
-                    'nama'              => $data['nama'],
-                    'tgl_lahir'         => $data['tgl_lahir'],
-                    'jenis_kelamin'     => $data['jenis_kelamin'],
-                    'household_id'      => $data['household_id'],
-                    'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
-                    'is_difabel'        => $data['is_difabel'] ?? false,
-                ]);
-
-                $this->syncDisabilities($individual, $data['disabilities'] ?? []);
-
-                return $individual;
-            });
+            $individual = $this->createIndividual($data);
         } catch (QueryException $e) {
-            if ($e->getCode() === '23505' || str_contains((string) $e->getMessage(), 'individuals_nik_hash_unique')) {
-                throw ValidationException::withMessages([
-                    'nik' => ['NIK sudah terdaftar.'],
-                ]);
-            }
-            throw $e;
+            $this->handleDuplicateNik($e);
         }
 
         $individual->load(['household.kelurahan', 'disabilities']);
 
         AuditLogger::record('individual.create', 'Individual', $individual->id, [], $this->auditSnapshot($individual));
-
+        app(PublicAggregateCache::class)->forgetAll();
         return (new StaffIndividualResource($individual))
             ->response()
             ->setStatusCode(201);
@@ -94,40 +62,20 @@ class IndividualController extends Controller
     public function update(UpdateIndividualRequest $request, Individual $individual): StaffIndividualResource
     {
         $data = $request->validated();
-
         $this->assertNikUnique($data['nik'], $individual->id);
 
         $before = $this->auditSnapshot($individual);
 
         try {
-            DB::transaction(function () use ($individual, $data) {
-                $individual->update([
-                    'nik'               => $data['nik'],
-                    'nama'              => $data['nama'],
-                    'tgl_lahir'         => $data['tgl_lahir'],
-                    'jenis_kelamin'     => $data['jenis_kelamin'],
-                    'household_id'      => $data['household_id'],
-                    'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
-                    'is_difabel'        => $data['is_difabel'] ?? false,
-                ]);
-
-                if (array_key_exists('disabilities', $data)) {
-                    $individual->disabilities()->delete();
-                    $this->syncDisabilities($individual, $data['disabilities']);
-                }
-            });
+            $this->updateIndividual($individual, $data);
         } catch (QueryException $e) {
-            if ($e->getCode() === '23505' || str_contains((string) $e->getMessage(), 'individuals_nik_hash_unique')) {
-                throw ValidationException::withMessages([
-                    'nik' => ['NIK sudah terdaftar.'],
-                ]);
-            }
-            throw $e;
+            $this->handleDuplicateNik($e);
         }
 
         $individual->refresh()->load(['household.kelurahan', 'disabilities']);
 
         AuditLogger::record('individual.update', 'Individual', $individual->id, $before, $this->auditSnapshot($individual));
+        app(PublicAggregateCache::class)->forgetAll();
 
         return new StaffIndividualResource($individual);
     }
@@ -143,8 +91,78 @@ class IndividualController extends Controller
         });
 
         AuditLogger::record('individual.delete', 'Individual', $id, $before, []);
+        app(PublicAggregateCache::class)->forgetAll();
 
         return response()->json(['message' => 'Data individu berhasil dihapus.']);
+    }
+
+    private function applyFilters($query, Request $request): void
+    {
+        if ($request->filled('household_id')) {
+            $query->where('household_id', $request->integer('household_id'));
+        }
+
+        $this->applyDifabelFilter($query, $request);
+        $this->applyKelurahanFilter($query, $request);
+    }
+
+    private function applyDifabelFilter($query, Request $request): void
+    {
+        if (! $request->has('is_difabel') || $request->query('is_difabel') === '') {
+            return;
+        }
+
+        $query->where('is_difabel', filter_var($request->query('is_difabel'), FILTER_VALIDATE_BOOLEAN));
+    }
+
+    private function applyKelurahanFilter($query, Request $request): void
+    {
+        if (! $request->filled('kelurahan')) {
+            return;
+        }
+
+        $query->whereHas('household', fn ($q) => $q->where('kelurahan_id', $request->integer('kelurahan')));
+    }
+
+    private function createIndividual(array $data): Individual
+    {
+        return DB::transaction(function () use ($data) {
+            $individual = Individual::create($this->individualPayload($data));
+            $this->syncDisabilities($individual, $data['disabilities'] ?? []);
+
+            return $individual;
+        });
+    }
+
+    private function updateIndividual(Individual $individual, array $data): void
+    {
+        DB::transaction(function () use ($individual, $data) {
+            $individual->update($this->individualPayload($data));
+            $this->replaceDisabilities($individual, $data);
+        });
+    }
+
+    private function individualPayload(array $data): array
+    {
+        return [
+            'nik' => $data['nik'],
+            'nama' => $data['nama'],
+            'tgl_lahir' => $data['tgl_lahir'],
+            'jenis_kelamin' => $data['jenis_kelamin'],
+            'household_id' => $data['household_id'],
+            'hubungan_keluarga' => $data['hubungan_keluarga'] ?? null,
+            'is_difabel' => $data['is_difabel'] ?? false,
+        ];
+    }
+
+    private function replaceDisabilities(Individual $individual, array $data): void
+    {
+        if (! array_key_exists('disabilities', $data)) {
+            return;
+        }
+
+        $individual->disabilities()->delete();
+        $this->syncDisabilities($individual, $data['disabilities']);
     }
 
     /**
@@ -155,13 +173,13 @@ class IndividualController extends Controller
     private function auditSnapshot(Individual $individual): array
     {
         return [
-            'id'                => $individual->id,
-            'nik_hash'          => $individual->nik_hash,
-            'household_id'      => $individual->household_id,
-            'jenis_kelamin'     => $individual->jenis_kelamin,
-            'is_difabel'        => $individual->is_difabel,
+            'id' => $individual->id,
+            'nik_hash' => $individual->nik_hash,
+            'household_id' => $individual->household_id,
+            'jenis_kelamin' => $individual->jenis_kelamin,
+            'is_difabel' => $individual->is_difabel,
             'hubungan_keluarga' => $individual->hubungan_keluarga,
-            'source_import_id'  => $individual->source_import_id,
+            'source_import_id' => $individual->source_import_id,
         ];
     }
 
@@ -172,11 +190,20 @@ class IndividualController extends Controller
     {
         foreach ($disabilities as $disability) {
             $individual->disabilities()->create([
-                'jenis'      => $disability['jenis'],
-                'tingkat'    => $disability['tingkat'],
+                'jenis' => $disability['jenis'],
+                'tingkat' => $disability['tingkat'],
                 'keterangan' => $disability['keterangan'] ?? null,
             ]);
         }
+    }
+
+    private function handleDuplicateNik(QueryException $e): never
+    {
+        if ($e->getCode() !== '23505' && ! str_contains((string) $e->getMessage(), 'individuals_nik_hash_unique')) {
+            throw $e;
+        }
+
+        throw ValidationException::withMessages(['nik' => ['NIK sudah terdaftar.']]);
     }
 
     /**

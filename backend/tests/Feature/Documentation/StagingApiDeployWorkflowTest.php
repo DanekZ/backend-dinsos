@@ -19,6 +19,8 @@ it('keeps API staging deploy SSH-keyed and gated', function () {
         ->toContain('STAGING_SSH_KNOWN_HOSTS')
         ->toContain('rsync -az --delete')
         ->toContain('docker compose --env-file backend/.env -f compose.staging.yml')
+        ->toContain('ps --services --filter status=running')
+        ->toContain('Required service is not running')
         ->toContain('php artisan dinsos:deployment:smoke')
         ->toContain('php artisan dinsos:public-api:smoke')
         ->toContain('DINSOS_STAGING_PUBLIC_API_SMOKE_MAX_MS')

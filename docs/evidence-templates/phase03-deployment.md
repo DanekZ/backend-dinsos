@@ -80,7 +80,7 @@ Env final: `DINSOS_DEPLOY_CLOUDFLARE_STAGING`, `DINSOS_STAGING_API_BASE_URL`, `C
 | Field | Nilai |
 |---|---|
 | Evidence ref | `TBD_QUEUE_WORKER_EVIDENCE` |
-| Queue backend | `database` |
+| Queue backend | `redis`/`database` |
 | Worker process | `TBD_WORKER_PROCESS` |
 | Test job ref | `TBD_TEST_JOB_REF` |
 | Tested at | `YYYY-MM-DD HH:mm WITA` |
@@ -88,6 +88,7 @@ Env final: `DINSOS_DEPLOY_CLOUDFLARE_STAGING`, `DINSOS_STAGING_API_BASE_URL`, `C
 Checklist:
 
 - [ ] Worker aktif setelah deploy.
+- [ ] Service `queue` status running pada deployment runtime.
 - [ ] Worker restart otomatis bila proses mati.
 - [ ] Satu job sintetis selesai.
 - [ ] Failed jobs kosong setelah smoke.
@@ -107,6 +108,7 @@ Env final: `DINSOS_QUEUE_WORKER_EVIDENCE`.
 Checklist:
 
 - [ ] Scheduler aktif di staging.
+- [ ] Service `scheduler` status running pada deployment runtime.
 - [ ] `php artisan schedule:list` sesuai release.
 - [ ] Satu tick scheduler tercatat.
 - [ ] Log scheduler tidak memuat PII/secret/token.

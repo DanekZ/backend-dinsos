@@ -23,6 +23,8 @@
 - API staging HTTPS sudah hidup di `https://api-staging-dinsos.timeh.my.id` dengan public aggregate cache header.
 - Runtime smoke staging manual dan workflow `Deploy API Staging` hijau pada 2026-07-06 WITA.
 - R2 staging bucket `dinsos-staging-storage` terpasang dan workflow `Deploy API Staging` run `28792189844` hijau dengan `DINSOS_STAGING_STORAGE_DISK=s3` pada 2026-07-06 20:45 WITA.
+- Upload, mapping, dan error report import dikunci test end-to-end agar memakai `DINSOS_IMPORT_DISK` terkonfigurasi, bukan disk lokal.
+- Workflow deploy API staging gagal bila service `api`, `queue`, atau `scheduler` tidak berstatus running setelah `docker compose up`.
 - CI staging public API smoke diaktifkan via `DINSOS_RUN_STAGING_PUBLIC_API_SMOKE=true`; push `main` menjalankannya lewat workflow deploy setelah container restart.
 - Backend CI: PHP 8.4, Postgres service, Composer install, migrate fresh seed, Pest.
 - Web CI: Node 24.12.0, `npm ci`, type-check, unit test, build.
@@ -61,11 +63,12 @@
 - [ ] GitHub Actions hijau sebagai required check di remote.
 - [x] Runtime smoke hijau di staging secara manual.
 - [x] Runtime smoke hijau di staging via workflow `Deploy API Staging`.
+- [x] Workflow deploy memverifikasi service API, queue worker, dan scheduler running.
 - [x] SPA staging static ter-deploy.
 - [x] SPA staging memanggil API staging.
 - [x] Import/report tidak hardcode disk lokal.
 - [x] Storage smoke staging memakai R2, bukan disk lokal.
-- [ ] Upload import end-to-end tersimpan ke R2, bukan disk lokal.
+- [x] Upload import end-to-end tersimpan ke disk `DINSOS_IMPORT_DISK`/R2, bukan disk lokal.
 - [x] Secret staging terpasang; tidak ada secret di repo.
 - [ ] Secret production terpasang; tidak ada secret di repo.
 - [x] API staging hidup di VPS dan diproxy Cloudflare HTTPS.

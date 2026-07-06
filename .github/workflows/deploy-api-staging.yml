@@ -126,6 +126,14 @@ jobs:
           test -f backend/.env
           compose="docker compose --env-file backend/.env -f compose.staging.yml"
           $compose up -d --build --remove-orphans db redis api queue scheduler
+          running_services="$($compose ps --services --filter status=running)"
+          for service in api queue scheduler; do
+            printf '%s\n' "$running_services" | grep -qx "$service" || {
+              echo "Required service is not running: $service"
+              $compose ps
+              exit 1
+            }
+          done
           $compose exec -T api php artisan migrate --force
           $compose exec -T api php artisan optimize:clear
           $compose exec -T api php artisan config:cache

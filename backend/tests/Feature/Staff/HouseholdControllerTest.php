@@ -86,7 +86,7 @@ it('lists households paginated and filters by kelurahan_id', function () {
         ->assertJsonPath('data.0.kelurahan_id', $kelA->id);
 });
 
-it('shows a single household with decrypted PII for staff', function () {
+it('masks no_kk for a viewer but shows other fields', function () {
     $viewer = User::factory()->create(['role' => UserRole::viewer]);
     $kelurahan = makeHouseholdKelurahan();
     $household = Household::create([
@@ -99,8 +99,24 @@ it('shows a single household with decrypted PII for staff', function () {
     actingAs($viewer, 'sanctum')
         ->getJson('/api/staff/households/' . $household->id)
         ->assertOk()
-        ->assertJsonPath('data.no_kk', '6474010101010004')
+        ->assertJsonPath('data.no_kk', '647401******0004')
         ->assertJsonPath('data.alamat', 'Jl. Melati');
+});
+
+it('shows raw no_kk to an operator (editor)', function () {
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+    $kelurahan = makeHouseholdKelurahan();
+    $household = Household::create([
+        'no_kk' => '6474010101010004',
+        'alamat' => 'Jl. Melati',
+        'kelurahan_id' => $kelurahan->id,
+        'desil' => 5,
+    ]);
+
+    actingAs($operator, 'sanctum')
+        ->getJson('/api/staff/households/' . $household->id)
+        ->assertOk()
+        ->assertJsonPath('data.no_kk', '6474010101010004');
 });
 
 it('lets an operator update a household desil and writes an audit row', function () {

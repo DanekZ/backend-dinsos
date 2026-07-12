@@ -148,4 +148,8 @@ return [
         ],
     ],
 
+    // Upper bound for a single disbursement nominal (F-007). 0 disables the
+    // ceiling. Consumed by the Store/Update requests and the import validator.
+    'disbursement_max_nominal' => (int) env('DINSOS_DISBURSEMENT_MAX_NOMINAL', 100_000_000),
+
 ];

@@ -9,10 +9,11 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class BansosDisbursement extends Model
 {
-    use BelongsToKelurahanScope, HasFactory;
+    use BelongsToKelurahanScope, HasFactory, SoftDeletes;
 
     protected $fillable = [
         'program_id',
@@ -24,12 +25,16 @@ class BansosDisbursement extends Model
         'tanggal_salur',
         'metode',
         'source_import_id',
+        'created_by',
+        'approver_id',
     ];
 
     protected $casts = [
         'status' => DisbursementStatus::class,
         'nominal' => 'integer',
         'tanggal_salur' => 'date',
+        'created_by' => 'integer',
+        'approver_id' => 'integer',
     ];
 
     public function program(): BelongsTo

@@ -10,6 +10,7 @@ use App\Enums\SumberDana;
 use App\Models\BansosDisbursement;
 use App\Models\BansosProgram;
 use App\Models\Household;
+use App\Models\Scopes\KelurahanScope;
 use App\Models\ImportBatch;
 use App\Models\ImportRow;
 use App\Models\Individual;
@@ -27,6 +28,20 @@ class ImportCommitter
             return;
         }
 
+        // Suppress the model save-guard: this committer is the authoritative
+        // kelurahan enforcer for imported rows, so the request-based guard must
+        // not double-fire (and reject rows) under a sync queue.
+        KelurahanScope::$enforceWriteGuard = false;
+
+        try {
+            $this->commitAndFinalize($batch);
+        } finally {
+            KelurahanScope::$enforceWriteGuard = true;
+        }
+    }
+
+    private function commitAndFinalize(ImportBatch $batch): void
+    {
         $handle = $this->openErrorReport();
         [$committed, $skipped] = $this->commitRows($batch, $handle);
         $reportPath = $this->storeErrorReport($batch, $handle);

@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Models\Concerns\BelongsToKelurahanScope;
 use App\Support\Pii\NikHasher;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -10,7 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Household extends Model
 {
-    use HasFactory;
+    use BelongsToKelurahanScope, HasFactory;
 
     protected $fillable = [
         'no_kk',
@@ -44,5 +46,15 @@ class Household extends Model
     public function individuals(): HasMany
     {
         return $this->hasMany(Individual::class);
+    }
+
+    public function applyKelurahanScope(Builder $query, int $kelurahanId): void
+    {
+        $query->where($this->qualifyColumn('kelurahan_id'), $kelurahanId);
+    }
+
+    public function resolveKelurahanScopeId(): ?int
+    {
+        return $this->kelurahan_id;
     }
 }

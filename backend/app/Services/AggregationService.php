@@ -8,13 +8,14 @@ use App\Models\BansosDisbursement;
 use App\Models\Disability;
 use App\Models\Household;
 use App\Models\Individual;
+use App\Models\Scopes\KelurahanScope;
 use Illuminate\Support\Facades\DB;
 
 class AggregationService
 {
     public function summary(): array
     {
-        $totalPenerima = (int) BansosDisbursement::query()
+        $totalPenerima = (int) BansosDisbursement::withoutGlobalScope(KelurahanScope::class)
             ->where('status', DisbursementStatus::Disalurkan->value)
             ->distinct('individual_id')
             ->count('individual_id');
@@ -48,7 +49,7 @@ class AggregationService
 
     public function distribusiDesil(): array
     {
-        $counts = Household::query()
+        $counts = Household::withoutGlobalScope(KelurahanScope::class)
             ->whereBetween('desil', [1, 10])
             ->groupBy('desil')
             ->selectRaw('desil, COUNT(*) as jumlah')
@@ -82,14 +83,14 @@ class AggregationService
 
     public function jumlahDifabel(): int
     {
-        return (int) Individual::query()
+        return (int) Individual::withoutGlobalScope(KelurahanScope::class)
             ->where('is_difabel', true)
             ->count();
     }
 
     public function totalDana(): int
     {
-        return (int) BansosDisbursement::query()
+        return (int) BansosDisbursement::withoutGlobalScope(KelurahanScope::class)
             ->where('status', DisbursementStatus::Disalurkan->value)
             ->sum('nominal');
     }

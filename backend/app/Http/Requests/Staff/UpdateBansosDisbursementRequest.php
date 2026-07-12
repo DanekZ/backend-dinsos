@@ -21,12 +21,18 @@ class UpdateBansosDisbursementRequest extends FormRequest
      */
     public function rules(): array
     {
+        $max = (int) config('dinsos.disbursement_max_nominal');
+        $nominal = ['sometimes', 'integer', 'min:1'];
+        if ($max > 0) {
+            $nominal[] = 'max:'.$max;
+        }
+
         return [
             'program_id' => ['sometimes', 'integer', Rule::exists('bansos_programs', 'id')],
             'individual_id' => ['sometimes', 'nullable', 'integer', Rule::exists('individuals', 'id')],
             'household_id' => ['sometimes', 'nullable', 'integer', Rule::exists('households', 'id')],
             'periode' => ['sometimes', 'string', 'max:20'],
-            'nominal' => ['sometimes', 'integer', 'min:0'],
+            'nominal' => $nominal,
             'status' => ['sometimes', new Enum(DisbursementStatus::class)],
             'tanggal_salur' => ['sometimes', 'nullable', 'date'],
             'metode' => ['sometimes', 'nullable', 'string', 'max:50'],

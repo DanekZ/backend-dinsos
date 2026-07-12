@@ -28,7 +28,8 @@ function makeDisbursementIndividual(): Individual
     return Individual::factory()->create(['household_id' => $household->id]);
 }
 
-it('creates a disbursement linked to a program and individual', function () {
+it('creates a disbursement forced to pending, ignoring a client-supplied status (F-006)', function () {
+    config(['dinsos.disbursement_max_nominal' => 0]); // disable the ceiling to exercise > 2^31 bigint storage
     $admin = User::factory()->create(['role' => UserRole::admin]);
     $program = BansosProgram::factory()->create();
     $individual = makeDisbursementIndividual();
@@ -38,25 +39,73 @@ it('creates a disbursement linked to a program and individual', function () {
         'individual_id' => $individual->id,
         'periode' => '2026-06',
         'nominal' => 5000000000, // > 2^31, must survive as int
-        'status' => 'disalurkan',
+        'status' => 'disalurkan', // client value is ignored — creation is always pending
         'tanggal_salur' => '2026-06-10',
         'metode' => 'transfer',
     ]);
 
     $response->assertCreated()
-        ->assertJsonPath('data.program_id', $program->id)
         ->assertJsonPath('data.individual_id', $individual->id)
         ->assertJsonPath('data.nominal', 5000000000)
-        ->assertJsonPath('data.status', 'disalurkan');
+        ->assertJsonPath('data.status', 'pending');
 
     $row = BansosDisbursement::first();
     expect($row->nominal)->toBe(5000000000)
-        ->and($row->status)->toBe(DisbursementStatus::Disalurkan);
+        ->and($row->status)->toBe(DisbursementStatus::Pending)
+        ->and($row->created_by)->toBe($admin->id);
 
     $this->assertDatabaseHas('audit_logs', [
         'action' => 'disbursement.create',
         'entity' => 'BansosDisbursement',
     ]);
+});
+
+it('rejects a duplicate (program, individual, periode) with 422 (F-003)', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $program = BansosProgram::factory()->create();
+    $individual = makeDisbursementIndividual();
+    $payload = ['program_id' => $program->id, 'individual_id' => $individual->id, 'periode' => '2026-06', 'nominal' => 1000, 'status' => 'pending'];
+
+    actingAs($admin, 'sanctum')->postJson('/api/staff/disbursements', $payload)->assertCreated();
+    actingAs($admin, 'sanctum')->postJson('/api/staff/disbursements', $payload)->assertStatus(422);
+});
+
+it('rejects an illegal status transition (F-006 state-machine)', function () {
+    $operator = User::factory()->create(['role' => UserRole::operator]);
+    $disbursement = BansosDisbursement::factory()->create([
+        'individual_id' => makeDisbursementIndividual()->id,
+        'status' => DisbursementStatus::Disalurkan,
+    ]);
+
+    actingAs($operator, 'sanctum')
+        ->putJson('/api/staff/disbursements/' . $disbursement->id, ['status' => 'pending'])
+        ->assertStatus(422);
+});
+
+it('blocks the maker from approving their own disbursement but allows a distinct checker', function () {
+    $maker = User::factory()->create(['role' => UserRole::operator]);
+    $program = BansosProgram::factory()->create();
+    $individual = makeDisbursementIndividual();
+
+    $id = actingAs($maker, 'sanctum')->postJson('/api/staff/disbursements', [
+        'program_id' => $program->id, 'individual_id' => $individual->id,
+        'periode' => '2026-06', 'nominal' => 1000, 'status' => 'pending',
+    ])->json('data.id');
+
+    actingAs($maker, 'sanctum')->putJson("/api/staff/disbursements/{$id}", ['status' => 'disalurkan'])->assertStatus(422);
+
+    $checker = User::factory()->create(['role' => UserRole::operator]);
+    actingAs($checker, 'sanctum')->putJson("/api/staff/disbursements/{$id}", ['status' => 'disalurkan'])->assertOk();
+});
+
+it('forbids deleting a disbursed payout (F-014)', function () {
+    $admin = User::factory()->create(['role' => UserRole::admin]);
+    $disbursement = BansosDisbursement::factory()->create([
+        'individual_id' => makeDisbursementIndividual()->id,
+        'status' => DisbursementStatus::Disalurkan,
+    ]);
+
+    actingAs($admin, 'sanctum')->deleteJson('/api/staff/disbursements/' . $disbursement->id)->assertStatus(422);
 });
 
 it('rejects when neither individual_id nor household_id is provided', function () {
@@ -167,13 +216,14 @@ it('updates a disbursement status', function () {
     ]);
 });
 
-it('deletes a disbursement and writes an audit log', function () {
+it('deletes a non-disbursed disbursement and writes an audit log', function () {
     $admin = User::factory()->create(['role' => UserRole::admin]);
     $program = BansosProgram::factory()->create();
     $individual = makeDisbursementIndividual();
     $disbursement = BansosDisbursement::factory()->create([
         'program_id' => $program->id,
         'individual_id' => $individual->id,
+        'status' => DisbursementStatus::Pending, // F-014 blocks deleting a settled payout
     ]);
 
     $response = actingAs($admin, 'sanctum')->deleteJson('/api/staff/disbursements/' . $disbursement->id);

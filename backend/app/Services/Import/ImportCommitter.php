@@ -40,6 +40,45 @@ class ImportCommitter
         }
     }
 
+    /**
+     * Reviewer accepts the flagged master_exists overwrites for a committed
+     * batch: sets confirm_update and re-processes only those conflict rows, so
+     * the F-004 conflict-review columns are not write-only. Returns the count.
+     */
+    public function resolveConflicts(ImportBatch $batch): int
+    {
+        $batch->confirm_update = true;
+        $batch->save();
+
+        KelurahanScope::$enforceWriteGuard = false;
+
+        try {
+            $resolved = 0;
+            foreach ($batch->rows()->where('is_conflict', true)->get() as $row) {
+                $resolved += $this->resolveRow($batch, $row);
+            }
+            AuditLogger::record('import.resolve_conflicts', 'imports', $batch->id, [], ['resolved' => $resolved]);
+
+            return $resolved;
+        } finally {
+            KelurahanScope::$enforceWriteGuard = true;
+        }
+    }
+
+    private function resolveRow(ImportBatch $batch, ImportRow $row): int
+    {
+        $type = is_array($row->conflict) ? ($row->conflict['type'] ?? null) : null;
+        if ($type !== 'master_exists') {
+            return 0; // out_of_scope etc. are hard boundaries, not reviewer-resolvable
+        }
+
+        $row->is_conflict = false;
+        $row->conflict = null;
+        $row->save();
+
+        return DB::transaction(fn () => $this->commitRow($batch, $row)) ? 1 : 0;
+    }
+
     private function commitAndFinalize(ImportBatch $batch): void
     {
         $handle = $this->openErrorReport();
@@ -99,12 +138,15 @@ class ImportCommitter
         }
 
         try {
-            DB::transaction(fn () => $this->commitRow($batch, $row));
-            $counts['committed']++;
+            $committed = DB::transaction(fn () => $this->commitRow($batch, $row));
         } catch (\Throwable) {
             $this->markInvalid($row);
             $this->skipRow($row->refresh(), $handle, $counts);
+
+            return;
         }
+
+        $committed ? $counts['committed']++ : $this->skipRow($row->refresh(), $handle, $counts);
     }
 
     private function skipRow(ImportRow $row, mixed $handle, array &$counts): void
@@ -120,38 +162,94 @@ class ImportCommitter
         $row->save();
     }
 
-    private function commitRow(ImportBatch $batch, ImportRow $row): void
+    /**
+     * F-004: an existing individual (NIK) is the identity-poisoning concern —
+     * never overwrite a real person without explicit reviewer confirmation; flag
+     * it for review instead of silently mutating the master. Returns false when
+     * the row was flagged (skipped), true when committed.
+     */
+    private function commitRow(ImportBatch $batch, ImportRow $row): bool
     {
         $data = $row->raw_json;
-        $nikHash = NikHasher::hash((string) $data['nik']);
-        $household = $this->upsertHousehold($batch, $data);
-        $individual = Individual::firstOrNew(['nik_hash' => $nikHash]);
+        $household = Household::withoutGlobalScope(KelurahanScope::class)
+            ->firstWhere('no_kk_hash', NikHasher::hash((string) $data['no_kk']));
+        $individual = Individual::withoutGlobalScope(KelurahanScope::class)
+            ->firstWhere('nik_hash', NikHasher::hash((string) $data['nik']));
 
-        $individual->household_id = $household->id;
-        $individual->nik = (string) $data['nik'];
-        $individual->nama = $data['nama'];
-        $individual->source_import_id = $batch->id;
-        $individual->save();
+        if ($individual !== null && ! $batch->confirm_update) {
+            return $this->flagConflict($row, $household, $individual);
+        }
+
+        $household = $this->writeHousehold($household, $data, $batch->id, (bool) $batch->confirm_update);
+        $individual = $this->writeIndividual($individual, $household->id, $data, $batch->id);
         if ($batch->jenis === ImportJenis::Bansos) {
             $this->createDisbursement($data, $individual->id, $household->id, $batch->id);
         }
+
+        return true;
     }
 
     /**
-     * @param array<string, mixed> $data
+     * @param  array<string, mixed>  $data
      */
-    private function upsertHousehold(ImportBatch $batch, array $data): Household
+    private function writeHousehold(?Household $household, array $data, int $batchId, bool $allowOverwrite): Household
     {
-        $household = Household::firstOrNew([
-            'no_kk_hash' => NikHasher::hash((string) $data['no_kk']),
-        ]);
+        // Reuse an existing household for a new member (link-only); only a new
+        // household or a reviewer-confirmed overwrite writes the row's values.
+        if ($household !== null && ! $allowOverwrite) {
+            return $household;
+        }
+
+        $household ??= new Household();
         $household->no_kk = (string) $data['no_kk'];
         $household->kelurahan_id = $data['kelurahan_id'];
         $household->alamat = $data['alamat'];
-        $household->source_import_id = $batch->id;
+        $household->source_import_id = $batchId;
         $household->save();
 
         return $household;
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function writeIndividual(?Individual $individual, int $householdId, array $data, int $batchId): Individual
+    {
+        $individual ??= new Individual();
+        $individual->household_id = $householdId;
+        $individual->nik = (string) $data['nik'];
+        $individual->nama = $data['nama'];
+        $individual->source_import_id = $batchId;
+        $individual->save();
+
+        return $individual;
+    }
+
+    private function flagConflict(ImportRow $row, ?Household $household, ?Individual $individual): bool
+    {
+        $row->is_conflict = true;
+        $row->conflict = [
+            'type' => 'master_exists',
+            'before' => $this->masterSnapshot($household, $individual),
+        ];
+        $row->save();
+
+        return false;
+    }
+
+    /** @return array<string, mixed> */
+    private function masterSnapshot(?Household $household, ?Individual $individual): array
+    {
+        $snapshot = [];
+
+        if ($household !== null) {
+            $snapshot['household'] = ['id' => $household->id, 'kelurahan_id' => $household->kelurahan_id];
+        }
+        if ($individual !== null) {
+            $snapshot['individual'] = ['id' => $individual->id, 'nama' => $individual->nama];
+        }
+
+        return $snapshot;
     }
 
     /**

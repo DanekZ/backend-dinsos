@@ -274,7 +274,8 @@ it('dedups by nik_hash: re-committing the same nik updates instead of duplicatin
     app(ImportCommitter::class)->commit(stageBansosBatch($kelurahan));
     expect(Individual::count())->toBe(2);
 
-    // Stage and commit a second batch reusing nik of Budi but new nama
+    // Stage and commit a second batch reusing nik of Budi but new nama.
+    // F-004: overwriting an existing master requires explicit reviewer confirmation.
     $batch2 = ImportBatch::create([
         'jenis' => ImportJenis::Bansos,
         'status' => ImportStatus::Preview,
@@ -282,6 +283,7 @@ it('dedups by nik_hash: re-committing the same nik updates instead of duplicatin
         'total_rows' => 1,
         'ok_rows' => 1,
         'error_rows' => 0,
+        'confirm_update' => true,
     ]);
     ImportRow::create([
         'import_id' => $batch2->id,
@@ -306,6 +308,37 @@ it('dedups by nik_hash: re-committing the same nik updates instead of duplicatin
     expect(Individual::count())->toBe(2);
     $updated = Individual::where('nik_hash', NikHasher::hash('6474010101900001'))->first();
     expect($updated->nama)->toBe('Budi Santoso Updated');
+});
+
+it('flags an existing master as a conflict without confirm_update, then resolve overwrites it (F-004)', function () {
+    Storage::fake('local');
+    $kelurahan = makeKelurahan();
+    app(ImportCommitter::class)->commit(stageBansosBatch($kelurahan));
+    $master = Individual::where('nik_hash', NikHasher::hash('6474010101900001'))->first();
+
+    $batch2 = ImportBatch::create([
+        'jenis' => ImportJenis::Bansos, 'status' => ImportStatus::Preview,
+        'file' => 'imports/t2.csv', 'total_rows' => 1, 'ok_rows' => 1, 'error_rows' => 0,
+        'confirm_update' => false,
+    ]);
+    ImportRow::create([
+        'import_id' => $batch2->id, 'row_no' => 1,
+        'raw_json' => ['nik' => '6474010101900001', 'no_kk' => '6474019999000001', 'nama' => 'Budi Direvisi', 'alamat' => 'Jl. Mawar No. 1', 'kelurahan_id' => $kelurahan->id, 'program' => 'PKH', 'jumlah' => 600000, 'periode' => '2024-02'],
+        'errors' => [], 'is_valid' => true,
+    ]);
+    app(ImportCommitter::class)->commit($batch2);
+
+    // Flagged, master NOT overwritten (was a silent overwrite before F-004).
+    $row = ImportRow::where('import_id', $batch2->id)->first();
+    expect($row->is_conflict)->toBeTrue()
+        ->and($row->conflict['type'])->toBe('master_exists')
+        ->and($master->fresh()->nama)->toBe('Budi Santoso');
+
+    // Reviewer accepts -> master overwritten, conflict cleared.
+    $resolved = app(ImportCommitter::class)->resolveConflicts($batch2->refresh());
+    expect($resolved)->toBe(1)
+        ->and($master->fresh()->nama)->toBe('Budi Direvisi')
+        ->and(ImportRow::find($row->id)->is_conflict)->toBeFalse();
 });
 
 it('dedups by no_kk_hash: two individuals sharing the same no_kk produce exactly one household', function () {

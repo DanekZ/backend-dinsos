@@ -12,6 +12,7 @@ use App\Http\Resources\Staff\StaffImportRowResource;
 use App\Jobs\CommitImportJob;
 use App\Models\ImportBatch;
 use App\Services\Import\CsvImportAdapter;
+use App\Services\Import\ImportCommitter;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,26 @@ class ImportController extends Controller
             'message' => 'Commit impor sedang diproses.',
             'data' => (new StaffImportBatchResource($batch))->resolve($request),
         ], 202);
+    }
+
+    /**
+     * Reviewer accepts the master_exists conflicts a prior commit surfaced,
+     * overwriting the existing master records (F-004).
+     */
+    public function resolveConflicts(Request $request, ImportBatch $batch, ImportCommitter $committer): JsonResponse
+    {
+        if ($batch->status !== ImportStatus::Committed) {
+            return response()->json([
+                'message' => 'Hanya batch yang sudah di-commit yang memiliki konflik untuk ditinjau.',
+            ], 422);
+        }
+
+        $resolved = $committer->resolveConflicts($batch);
+
+        return response()->json([
+            'message' => "Berhasil menimpa {$resolved} data master yang dikonfirmasi peninjau.",
+            'data' => (new StaffImportBatchResource($batch->refresh()))->resolve($request),
+        ]);
     }
 
     private function createBatch(StoreImportRequest $request, string $path): ImportBatch

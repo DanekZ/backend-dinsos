@@ -44,7 +44,7 @@ class RecipientLinkController extends Controller
 
     private function bindWithContext(User $user, string $throttleKey, string $subject, string $nikHash, array $validated): JsonResponse
     {
-        if ($this->alreadyLinked($subject)) {
+        if ($this->alreadyLinked($user, $subject)) {
             return $this->alreadyLinkedResponse($subject);
         }
         if (! $this->matchesIndividual($nikHash, $validated)) {
@@ -110,9 +110,16 @@ class RecipientLinkController extends Controller
         ]);
     }
 
-    private function alreadyLinked(string $subject): bool
+    private function alreadyLinked(User $user, string $subject): bool
     {
-        return DB::table('recipient_links')->where('sso_sub', $subject)->exists();
+        // Key on user_id (set by every writer) OR sso_sub: a NIK+PIN penerima's
+        // onboarding row has sso_sub = NULL, so an sso_sub-only guard would be
+        // blind to it and let them bind a second person's record.
+        return DB::table('recipient_links')
+            ->where(function ($q) use ($user, $subject) {
+                $q->where('user_id', $user->getKey())->orWhere('sso_sub', $subject);
+            })
+            ->exists();
     }
 
     private function alreadyLinkedResponse(string $subject): JsonResponse

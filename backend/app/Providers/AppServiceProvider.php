@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Support\Pii\NikHasher;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -34,7 +35,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('pin-login', function (Request $request) {
             return [
                 Limit::perMinute(10)->by($request->ip()),
-                Limit::perMinute(5)->by('nik:'.sha1((string) $request->input('nik'))),
+                // Peppered HMAC (same as NikHasher), not unsalted sha1: the raw
+                // NIK space is small enough to brute-force from a leaked limiter
+                // bucket, so never store a reversible digest of a citizen's NIK.
+                Limit::perMinute(5)->by('nik:'.NikHasher::hash((string) $request->input('nik'))),
             ];
         });
     }

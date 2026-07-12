@@ -53,6 +53,12 @@ class PinController extends Controller
         $cred = PinCredential::where('nik_hash', NikHasher::hash($nik))->first();
 
         if ($cred === null) {
+            // Constant-time: one bcrypt verify so an unregistered NIK costs the
+            // same as a registered one — otherwise latency enumerates PIN holders.
+            static $dummyHash;
+            $dummyHash ??= Hash::make('pin-timing-equalizer');
+            Hash::check('x', $dummyHash);
+
             $this->rejectPinLogin();
         }
 

@@ -24,7 +24,10 @@ class AuthController extends Controller
             return $this->inactiveResponse();
         }
 
-        $token = $user->createToken('staff-api', ['staff'])->plainTextToken;
+        // Token ability follows the LOCAL role — never the login method. A
+        // penerima who happens to hold a password must not receive staff scope.
+        $ability = $user->role->isStaff() ? 'staff' : 'penerima';
+        $token = $user->createToken('staff-api', [$ability])->plainTextToken;
         $this->auditLogin($user);
 
         return response()->json(['token' => $token, 'user' => $this->userPayload($user)]);

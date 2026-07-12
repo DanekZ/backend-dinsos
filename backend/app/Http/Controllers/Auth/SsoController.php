@@ -90,7 +90,20 @@ class SsoController extends Controller
         if ($claims instanceof JsonResponse) {
             return $claims;
         }
-        $user = $this->provisioner->fromClaims($claims);
+        return $this->completeLogin($request, $claims);
+    }
+
+    /**
+     * Provision the user, mint the token, audit, and return the JSON/redirect.
+     *
+     * @param  array<string, mixed>  $claims
+     */
+    private function completeLogin(Request $request, array $claims): JsonResponse|RedirectResponse
+    {
+        $user = $this->provisionUser($claims);
+        if ($user instanceof JsonResponse) {
+            return $user;
+        }
         [$ability, $token] = $this->issueSsoToken($user);
         $this->auditSsoLogin($user, $ability);
 
@@ -112,11 +125,27 @@ class SsoController extends Controller
             : ['code' => $code, 'verifier' => $stored['verifier'], 'nonce' => $stored['nonce']];
     }
 
+    /**
+     * @param  array<string, mixed>  $claims
+     */
+    private function provisionUser(array $claims): User|JsonResponse
+    {
+        try {
+            // Guard DB/uniqueness failures (e.g. two subjects sharing an email
+            // that hits the users.email unique index) so this can't 500.
+            return $this->provisioner->fromClaims($claims);
+        } catch (\Throwable) {
+            return $this->ssoExchangeFailedResponse();
+        }
+    }
+
     private function callbackTokens(string $code, string $verifier): array|JsonResponse
     {
         try {
             $tokens = $this->sso->exchangeCode($code, $verifier);
-        } catch (RuntimeException) {
+        } catch (\Throwable) {
+            // Any failure talking to the SSO token endpoint (non-2xx, timeout,
+            // non-JSON body) is an upstream problem — 502, not a 500.
             return $this->ssoExchangeFailedResponse();
         }
 

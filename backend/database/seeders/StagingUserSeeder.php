@@ -19,8 +19,8 @@ class StagingUserSeeder extends Seeder
 
     public function run(): void
     {
-        if (app()->environment('production')) {
-            $this->command->warn('StagingUserSeeder skipped: refusing to seed dummy users in production.');
+        if (app()->environment('production') && ! config('dinsos.seed_staging_users')) {
+            $this->command->warn('StagingUserSeeder skipped in production. Set DINSOS_SEED_STAGING_USERS=true (staging only) to force.');
 
             return;
         }

@@ -152,4 +152,8 @@ return [
     // ceiling. Consumed by the Store/Update requests and the import validator.
     'disbursement_max_nominal' => (int) env('DINSOS_DISBURSEMENT_MAX_NOMINAL', 100_000_000),
 
+    // Let StagingUserSeeder run even under APP_ENV=production. Set true ONLY on a
+    // staging box that mirrors the production env; default false keeps prod safe.
+    'seed_staging_users' => (bool) env('DINSOS_SEED_STAGING_USERS', false),
+
 ];

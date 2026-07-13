@@ -19,12 +19,18 @@ class StoreBansosDisbursementRequest extends FormRequest
      */
     public function rules(): array
     {
+        $max = (int) config('dinsos.disbursement_max_nominal');
+        $nominal = ['required', 'integer', 'min:1'];
+        if ($max > 0) {
+            $nominal[] = 'max:'.$max;
+        }
+
         return [
             'program_id' => ['required', 'integer', Rule::exists('bansos_programs', 'id')],
             'individual_id' => ['nullable', 'required_without:household_id', 'integer', Rule::exists('individuals', 'id')],
             'household_id' => ['nullable', 'required_without:individual_id', 'integer', Rule::exists('households', 'id')],
             'periode' => ['required', 'string', 'max:20'],
-            'nominal' => ['required', 'integer', 'min:0'],
+            'nominal' => $nominal,
             'status' => ['required', new Enum(DisbursementStatus::class)],
             'tanggal_salur' => ['nullable', 'date'],
             'metode' => ['nullable', 'string', 'max:50'],

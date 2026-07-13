@@ -85,13 +85,29 @@ class SsoClient
             'code_verifier' => $codeVerifier,
         ]);
 
+        return $this->decodeTokenResponse($response);
+    }
+
+    /**
+     * @return array<string, mixed>
+     *
+     * @throws RuntimeException on a non-2xx or non-JSON token response.
+     */
+    private function decodeTokenResponse(\Illuminate\Http\Client\Response $response): array
+    {
         if (! $response->successful()) {
-            throw new RuntimeException(
-                'SSO token exchange failed with status '.$response->status()
-            );
+            throw new RuntimeException('SSO token exchange failed with status '.$response->status());
         }
 
-        return $response->json();
+        // A 2xx with an empty or non-JSON body yields null; the ': array' return
+        // type would turn that into a TypeError (→ 500). Fail as RuntimeException.
+        $data = $response->json();
+
+        if (! is_array($data)) {
+            throw new RuntimeException('SSO token endpoint returned a non-JSON body.');
+        }
+
+        return $data;
     }
 
     private function base64UrlEncode(string $bytes): string

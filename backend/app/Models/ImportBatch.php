@@ -20,6 +20,7 @@ class ImportBatch extends Model
         'ok_rows',
         'error_rows',
         'error_report',
+        'confirm_update',
     ];
 
     protected $casts = [
@@ -28,6 +29,7 @@ class ImportBatch extends Model
         'total_rows' => 'integer',
         'ok_rows' => 'integer',
         'error_rows' => 'integer',
+        'confirm_update' => 'boolean',
     ];
 
     public function rows(): HasMany

@@ -305,6 +305,12 @@ paths:
       security: [{sanctum: []}]
       parameters: [{$ref: '#/components/parameters/BatchId'}]
       responses: {'202': {description: Accepted, content: {application/json: {schema: {$ref: '#/components/schemas/ImportCommitResponse'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/Error'}}
+  /api/staff/imports/{batch}/resolve-conflicts:
+    post:
+      tags: [Staff Imports]
+      security: [{sanctum: []}]
+      parameters: [{$ref: '#/components/parameters/BatchId'}]
+      responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/ImportCommitResponse'}}}}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/Error'}}
   /api/staff/users:
     get:
       tags: [Staff Users]

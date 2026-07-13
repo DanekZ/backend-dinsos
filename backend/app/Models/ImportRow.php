@@ -15,6 +15,8 @@ class ImportRow extends Model
         'raw_json',
         'errors',
         'is_valid',
+        'is_conflict',
+        'conflict',
     ];
 
     protected $casts = [
@@ -22,6 +24,8 @@ class ImportRow extends Model
         'errors' => 'array',
         'row_no' => 'integer',
         'is_valid' => 'boolean',
+        'is_conflict' => 'boolean',
+        'conflict' => 'array',
     ];
 
     public function batch(): BelongsTo

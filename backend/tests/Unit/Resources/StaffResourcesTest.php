@@ -65,11 +65,36 @@ function staffTestMakeIndividualWithDisability(): Individual
     return $individual->fresh(['household.kelurahan', 'disabilities']);
 }
 
+function editorRequest(): Request
+{
+    $request = Request::create('/');
+    $request->setUserResolver(fn () => \App\Models\User::factory()->create(['role' => UserRole::operator]));
+
+    return $request;
+}
+
+function viewerRequest(): Request
+{
+    $request = Request::create('/');
+    $request->setUserResolver(fn () => \App\Models\User::factory()->create(['role' => UserRole::viewer]));
+
+    return $request;
+}
+
+it('StaffIndividualResource masks nik and nested no_kk for a viewer', function () {
+    $individual = staffTestMakeIndividualWithDisability();
+
+    $data = (new StaffIndividualResource($individual))->toArray(viewerRequest());
+
+    expect($data['nik'])->toBe('647401******0001')
+        ->and($data['household']['no_kk'])->toBe('647401******0001');
+});
+
 it('StaffHouseholdResource exposes decrypted no_kk, alamat and nested kelurahan', function () {
     $individual = staffTestMakeIndividualWithDisability();
     $household = $individual->household;
 
-    $data = (new StaffHouseholdResource($household))->toArray(Request::create('/'));
+    $data = (new StaffHouseholdResource($household))->toArray(editorRequest());
 
     expect($data['id'])->toBe($household->id)
         ->and($data['no_kk'])->toBe('6474010101010001')
@@ -84,7 +109,7 @@ it('StaffHouseholdResource exposes decrypted no_kk, alamat and nested kelurahan'
 it('StaffIndividualResource exposes decrypted nik plus nested household and disabilities', function () {
     $individual = staffTestMakeIndividualWithDisability();
 
-    $data = (new StaffIndividualResource($individual))->toArray(Request::create('/'));
+    $data = (new StaffIndividualResource($individual))->toArray(editorRequest());
 
     expect($data['id'])->toBe($individual->id)
         ->and($data['nik'])->toBe('6474010101010001')

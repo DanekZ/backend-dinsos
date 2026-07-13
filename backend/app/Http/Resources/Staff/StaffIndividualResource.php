@@ -2,11 +2,14 @@
 
 namespace App\Http\Resources\Staff;
 
+use App\Http\Resources\Concerns\MasksPiiForNonEditors;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class StaffIndividualResource extends JsonResource
 {
+    use MasksPiiForNonEditors;
+
     /**
      * @return array<string, mixed>
      */
@@ -14,13 +17,13 @@ class StaffIndividualResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'nik' => $this->nik,
+            'nik' => $this->piiOrMask($request, $this->nik),
             'nama' => $this->nama,
             'tgl_lahir' => $this->tgl_lahir,
             'jenis_kelamin' => $this->jenis_kelamin,
             'hubungan_keluarga' => $this->hubungan_keluarga,
             'is_difabel' => (bool) $this->is_difabel,
-            'household' => $this->householdPayload(),
+            'household' => $this->householdPayload($request),
             'disabilities' => StaffDisabilityResource::collection($this->whenLoaded('disabilities')),
             'source_import_id' => $this->source_import_id,
             'created_at' => $this->created_at,
@@ -31,7 +34,7 @@ class StaffIndividualResource extends JsonResource
     /**
      * @return array<string, mixed>|null
      */
-    private function householdPayload(): ?array
+    private function householdPayload(Request $request): ?array
     {
         if ($this->household === null) {
             return null;
@@ -39,7 +42,7 @@ class StaffIndividualResource extends JsonResource
 
         return [
             'id' => $this->household->id,
-            'no_kk' => $this->household->no_kk,
+            'no_kk' => $this->piiOrMask($request, $this->household->no_kk),
             'kelurahan' => $this->kelurahanPayload(),
         ];
     }

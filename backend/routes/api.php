@@ -116,6 +116,7 @@ $staffImportRoutes = function (): void {
         Route::post('imports', [ImportController::class, 'store']);
         Route::post('imports/{batch}/stage', [ImportController::class, 'stage']);
         Route::post('imports/{batch}/commit', [ImportController::class, 'commit']);
+        Route::post('imports/{batch}/resolve-conflicts', [ImportController::class, 'resolveConflicts']);
         Route::put('data-right-requests/{dataRightRequest}', [DataRightRequestController::class, 'update']);
     });
 };

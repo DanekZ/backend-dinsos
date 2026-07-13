@@ -31,6 +31,7 @@ class IdTokenValidator
         $claims = $this->decodeWithKey($idToken, $kid, retryOnSignatureFailure: true);
 
         $this->assertExpPresent($claims);
+        $this->assertSubPresent($claims);
         $this->assertIssuer($claims);
         $this->assertAudience($claims);
         $this->assertNonce($claims, $expectedNonce);
@@ -106,6 +107,21 @@ class IdTokenValidator
     {
         if (! array_key_exists('exp', $claims)) {
             throw InvalidIdTokenException::for('klaim exp tidak ada (wajib menurut OIDC)');
+        }
+    }
+
+    /**
+     * `sub` is the identity key the app provisions against. A validly-signed
+     * token missing it would otherwise blow up inside provisioning as a 500.
+     *
+     * @param array<string,mixed> $claims
+     */
+    private function assertSubPresent(array $claims): void
+    {
+        $sub = $claims['sub'] ?? null;
+
+        if (! is_string($sub) || $sub === '') {
+            throw InvalidIdTokenException::for('klaim sub tidak ada');
         }
     }
 

@@ -2,11 +2,14 @@
 
 namespace App\Http\Resources\Staff;
 
+use App\Http\Resources\Concerns\MasksPiiForNonEditors;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class StaffHouseholdResource extends JsonResource
 {
+    use MasksPiiForNonEditors;
+
     /**
      * @return array<string, mixed>
      */
@@ -14,7 +17,7 @@ class StaffHouseholdResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'no_kk' => $this->no_kk,
+            'no_kk' => $this->piiOrMask($request, $this->no_kk),
             'alamat' => $this->alamat,
             'kelurahan_id' => $this->kelurahan_id,
             'desil' => $this->desil,

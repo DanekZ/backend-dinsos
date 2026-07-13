@@ -106,7 +106,7 @@ it('locks the account after 5 failed attempts and rejects even a correct PIN whi
 
     // Clear the per-NIK rate limit so the 6th request isn't throttled (we're testing lock logic, not throttle).
     // The throttle middleware stores the key as md5($limiterName . $limitKey).
-    RateLimiter::clear(md5('pin-login'.'nik:'.sha1('3274010101900001')));
+    RateLimiter::clear(md5('pin-login'.'nik:'.NikHasher::hash('3274010101900001')));
 
     // correct PIN while locked -> generic 422 (no NIK enumeration via distinct locked response)
     $this->postJson('/api/auth/pin/login', ['nik' => '3274010101900001', 'pin' => '654321'])

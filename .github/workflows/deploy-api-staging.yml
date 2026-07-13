@@ -142,6 +142,10 @@ jobs:
           $compose exec -T api php artisan migrate --force
           $compose exec -T api php artisan optimize:clear
           $compose exec -T api php artisan config:cache
+          # Idempotent dummy staff logins for the staging API — after config:cache
+          # so it reads the freshly-cached env (self-skips in prod unless
+          # DINSOS_SEED_STAGING_USERS=true). Geography is seeded separately.
+          $compose exec -T api php artisan db:seed --class='Database\Seeders\StagingUserSeeder' --force
           $compose exec -T api php artisan view:cache
           $compose restart api queue scheduler
           $compose exec -T api php artisan dinsos:deployment:smoke --base-url="$DINSOS_STAGING_BASE_URL" --storage-disk="$DINSOS_STAGING_STORAGE_DISK"

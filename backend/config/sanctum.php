@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => (int) env('SANCTUM_EXPIRATION_MINUTES', 480),
+    // `?: 480` guards a blank env value: (int) '' is 0, which Sanctum treats as
+    // "never expire" — this app always wants a bounded TTL, so 0/blank -> 480.
+    'expiration' => (int) env('SANCTUM_EXPIRATION_MINUTES', 480) ?: 480,
 
     /*
     |--------------------------------------------------------------------------

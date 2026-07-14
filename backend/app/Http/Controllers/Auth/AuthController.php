@@ -80,7 +80,10 @@ class AuthController extends Controller
      */
     private function tokenAbilities(\Laravel\Sanctum\PersonalAccessToken $token): array
     {
-        return $token->abilities ?: ['*'];
+        // A real PAT always carries a concrete, non-empty ability list; return
+        // it verbatim. No `?: ['*']` fallback — that would silently widen an
+        // empty-ability token to full scope on refresh (privilege escalation).
+        return $token->abilities;
     }
 
     private function credentials(Request $request): array

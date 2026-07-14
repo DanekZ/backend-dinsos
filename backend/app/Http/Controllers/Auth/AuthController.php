@@ -8,6 +8,7 @@ use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -42,9 +43,47 @@ class AuthController extends Controller
         ]);
     }
 
+    public function refresh(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $current = $user->currentAccessToken();
+        $token = $user->createToken($current->name, $this->tokenAbilities($current))->plainTextToken;
+        $current->delete();
+
+        return response()->json(['token' => $token, 'user' => $this->userPayload($user)]);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => $this->userPayload($request->user())]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $this->passwordRules($request);
+
+        if (! Hash::check($data['current_password'], (string) $user->password)) {
+            $this->rejectCurrentPassword();
+        }
+
+        $user->password = $data['new_password'];
+        $user->save();
+        $this->revokeOtherTokens($user, $user->currentAccessToken()->id);
+        AuditLogger::record('auth.password.change', User::class, $user->id, [], ['role' => $user->role->value]);
+
+        return response()->json(['message' => 'Kata sandi berhasil diperbarui.']);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tokenAbilities(\Laravel\Sanctum\PersonalAccessToken $token): array
+    {
+        // A real PAT always carries a concrete, non-empty ability list; return
+        // it verbatim. No `?: ['*']` fallback — that would silently widen an
+        // empty-ability token to full scope on refresh (privilege escalation).
+        return $token->abilities;
     }
 
     private function credentials(Request $request): array
@@ -102,5 +141,25 @@ class AuthController extends Controller
             'is_break_glass' => $user->is_break_glass,
             'kelurahan_scope_id' => $user->kelurahan_scope_id,
         ];
+    }
+
+    private function passwordRules(Request $request): array
+    {
+        return $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'confirmed', 'different:current_password', Password::min(8)->letters()->numbers()],
+        ]);
+    }
+
+    private function rejectCurrentPassword(): never
+    {
+        throw ValidationException::withMessages([
+            'current_password' => ['Kata sandi saat ini salah.'],
+        ])->status(422);
+    }
+
+    private function revokeOtherTokens(User $user, int $keepId): void
+    {
+        $user->tokens()->where('id', '!=', $keepId)->delete();
     }
 }

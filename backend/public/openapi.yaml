@@ -36,13 +36,7 @@ paths:
     get:
       tags: [Public]
       summary: Daftar penerima masked tanpa nominal per orang dan tanpa PII sensitif
-      parameters:
-        - {$ref: '#/components/parameters/Page'}
-        - {$ref: '#/components/parameters/ProgramIdQuery'}
-        - {$ref: '#/components/parameters/KelurahanIdQuery'}
-        - {$ref: '#/components/parameters/PeriodeQuery'}
-        - {$ref: '#/components/parameters/JenisQuery'}
-        - {$ref: '#/components/parameters/CaptchaTokenHeader'}
+      parameters: [{$ref: '#/components/parameters/Page'}, {$ref: '#/components/parameters/ProgramIdQuery'}, {$ref: '#/components/parameters/KelurahanIdQuery'}, {$ref: '#/components/parameters/PeriodeQuery'}, {$ref: '#/components/parameters/JenisQuery'}, {$ref: '#/components/parameters/CaptchaTokenHeader'}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/PublicRecipientList'}}}}}
   /api/auth/login:
     post:
@@ -56,6 +50,19 @@ paths:
       summary: Revoke token aktif
       security: [{sanctum: []}]
       responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}}
+  /api/auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Rotasi token aktif menjadi token baru dengan masa berlaku diperbarui
+      security: [{sanctum: []}]
+      responses: {'200': {description: Token baru, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '429': {$ref: '#/components/responses/Error'}}
+  /api/auth/password:
+    post:
+      tags: [Auth]
+      summary: Ganti kata sandi staff sendiri lalu cabut sesi lain
+      security: [{sanctum: []}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [current_password, new_password, new_password_confirmation], properties: {current_password: {type: string}, new_password: {type: string, minLength: 8}, new_password_confirmation: {type: string}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
   /api/auth/me:
     get:
       tags: [Auth]
@@ -73,9 +80,7 @@ paths:
     get:
       tags: [Auth]
       summary: Callback SSO, validasi id_token, provision user, mint token
-      parameters:
-        - {name: state, in: query, required: true, schema: {type: string}}
-        - {name: code, in: query, required: true, schema: {type: string}}
+      parameters: [{name: state, in: query, required: true, schema: {type: string}}, {name: code, in: query, required: true, schema: {type: string}}]
       responses: {'200': {description: Token user, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '302': {description: Redirect SPA dengan token}, '400': {$ref: '#/components/responses/Error'}, '401': {$ref: '#/components/responses/Unauthorized'}, '502': {$ref: '#/components/responses/Error'}}
   /api/auth/sso/logout:
     post:

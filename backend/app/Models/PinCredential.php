@@ -8,11 +8,17 @@ class PinCredential extends Model
 {
     protected $table = 'pin_credentials';
 
+    protected $attributes = [
+        'must_change' => false,
+    ];
+
     protected $fillable = [
         'nik_hash',
         'pin',
         'failed_attempts',
         'locked_until',
+        'must_change',
+        'temp_expires_at',
     ];
 
     protected $hidden = [
@@ -25,6 +31,8 @@ class PinCredential extends Model
             'pin' => 'hashed',
             'failed_attempts' => 'integer',
             'locked_until' => 'datetime',
+            'must_change' => 'boolean',
+            'temp_expires_at' => 'datetime',
         ];
     }
 

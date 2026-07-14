@@ -103,6 +103,13 @@ paths:
       security: [{sanctum: []}]
       requestBody: {$ref: '#/components/requestBodies/PinSet'}
       responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}}
+  /api/auth/pin/change:
+    post:
+      tags: [Auth]
+      summary: Ganti PIN warga (old PIN -> new PIN), mengosongkan flag PIN sementara
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/PinChange'}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
   /api/auth/recipient/bind:
     post:
       tags: [Auth]
@@ -383,6 +390,16 @@ components:
     Login: {required: true, content: {application/json: {schema: {type: object, required: [email, password], properties: {email: {type: string, format: email}, password: {type: string, format: password}}}}}}
     PinLogin: {required: true, content: {application/json: {schema: {type: object, required: [nik, pin], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, pin: {type: string}}}}}}
     PinSet: {required: true, content: {application/json: {schema: {type: object, required: [pin], properties: {pin: {type: string, pattern: '^[0-9]{6}$'}}}}}}
+    PinChange:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [old_pin, new_pin]
+            properties:
+              old_pin: {type: string, example: '111111'}
+              new_pin: {type: string, pattern: '^\d{6}$', example: '481902'}
     PenerimaPinReset:
       required: true
       content:

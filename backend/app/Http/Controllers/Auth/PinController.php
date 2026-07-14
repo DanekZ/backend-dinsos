@@ -48,6 +48,27 @@ class PinController extends Controller
         return response()->json($this->tokenPayload($user));
     }
 
+    public function change(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'old_pin' => ['required', 'string'],
+            'new_pin' => ['required', 'string', 'regex:/^\d{6}$/'],
+        ]);
+        $cred = $this->credentialForUser($request->user()->id);
+        if ($cred === null || ! $this->pinMatches($cred, $validated['old_pin'])) {
+            $this->rejectPinLogin();
+        }
+        if ($this->isWeakPin($validated['new_pin'])) {
+            $this->rejectWeakPin();
+        }
+        $cred->forceFill([
+            'pin' => $validated['new_pin'],
+            'must_change' => false,
+            'temp_expires_at' => null,
+        ])->save();
+        return response()->json(['message' => 'PIN berhasil diganti.']);
+    }
+
     private function credentialFor(string $nik): PinCredential
     {
         $cred = PinCredential::where('nik_hash', NikHasher::hash($nik))->first();
@@ -120,6 +141,27 @@ class PinController extends Controller
     {
         throw ValidationException::withMessages([
             'nik' => ['NIK atau PIN salah.'],
+        ])->status(422);
+    }
+
+    private function credentialForUser(int $userId): ?PinCredential
+    {
+        $link = $this->verifiedLink($userId);
+
+        return $link ? PinCredential::where('nik_hash', $link->nik_hash)->first() : null;
+    }
+
+    private function isWeakPin(string $pin): bool
+    {
+        $blocklist = ['000000', '111111', '123456', '654321', '121212', '112233'];
+
+        return in_array($pin, $blocklist, true) || (bool) preg_match('/^(\d)\1{5}$/', $pin);
+    }
+
+    private function rejectWeakPin(): never
+    {
+        throw ValidationException::withMessages([
+            'new_pin' => ['PIN terlalu mudah ditebak. Pilih kombinasi lain.'],
         ])->status(422);
     }
 

@@ -40,8 +40,8 @@ class PinController extends Controller
     {
         $validated = $this->validatedLogin($request);
         $cred = $this->credentialFor($validated['nik']);
-        $this->rejectIfTempExpired($cred);
         $this->acceptCredential($cred, $validated['pin']);
+        $this->rejectIfTempExpired($cred);
         $user = $this->resolvePenerima($cred->nik_hash);
 
         AuditLogger::record('pin.login.success', 'User', $user->id, [], []);

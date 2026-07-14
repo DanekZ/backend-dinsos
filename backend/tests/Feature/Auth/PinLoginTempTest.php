@@ -39,3 +39,11 @@ it('rejects an expired temp PIN with a distinct message', function () {
         ->assertStatus(422)
         ->assertJsonPath('errors.nik.0', 'PIN sementara sudah kedaluwarsa. Minta reset ke petugas.');
 });
+
+it('returns the generic message (not the expiry message) when the PIN is wrong on an expired temp', function () {
+    seedTempCred('222222', now()->subMinute());
+
+    postJson('/api/auth/pin/login', ['nik' => '3274010101900001', 'pin' => '999999'])
+        ->assertStatus(422)
+        ->assertJsonPath('errors.nik.0', 'NIK atau PIN salah.');
+});

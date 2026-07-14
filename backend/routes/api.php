@@ -38,7 +38,7 @@ Route::prefix('auth')->middleware('no-store')->group(function () {
     Route::post('/sso/logout', [SsoController::class, 'logout'])->middleware('auth:sanctum');
     Route::post('/sso/backchannel', [SsoController::class, 'backchannel'])->middleware('throttle:60,1');
     Route::post('/pin/login', [PinController::class, 'login'])->middleware('throttle:pin-login');
-    Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima', 'role:penerima']);
+    Route::post('/pin/set', [PinController::class, 'setPin'])->middleware(['auth:sanctum', 'ability:penerima', 'role:penerima', 'pin.must-change']);
     Route::post('/pin/change', [PinController::class, 'change'])
         ->middleware(['auth:sanctum', 'ability:penerima', 'role:penerima', 'throttle:pin-login']);
     Route::post('/recipient/bind', [RecipientLinkController::class, 'bind'])

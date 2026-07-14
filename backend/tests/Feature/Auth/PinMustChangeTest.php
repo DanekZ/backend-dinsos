@@ -40,3 +40,9 @@ it('does not block a penerima whose PIN is not temporary', function () {
 
     $this->getJson('/api/penerima/cek-status')->assertStatus(409); // reaches the controller, not 403
 });
+
+it('blocks pin/set while must_change is set, forcing the warga through pin/change', function () {
+    \Laravel\Sanctum\Sanctum::actingAs(penerimaMustChange(true), ['penerima']);
+
+    $this->postJson('/api/auth/pin/set', ['pin' => '481902'])->assertStatus(403);
+});

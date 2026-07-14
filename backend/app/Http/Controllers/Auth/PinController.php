@@ -40,12 +40,22 @@ class PinController extends Controller
     {
         $validated = $this->validatedLogin($request);
         $cred = $this->credentialFor($validated['nik']);
+        $this->rejectIfTempExpired($cred);
         $this->acceptCredential($cred, $validated['pin']);
         $user = $this->resolvePenerima($cred->nik_hash);
 
         AuditLogger::record('pin.login.success', 'User', $user->id, [], []);
 
-        return response()->json($this->tokenPayload($user));
+        return response()->json($this->tokenPayload($user) + ['must_change' => (bool) $cred->must_change]);
+    }
+
+    private function rejectIfTempExpired(PinCredential $cred): void
+    {
+        if ($cred->temp_expires_at !== null && $cred->temp_expires_at->isPast()) {
+            throw ValidationException::withMessages([
+                'nik' => ['PIN sementara sudah kedaluwarsa. Minta reset ke petugas.'],
+            ])->status(422);
+        }
     }
 
     public function change(Request $request): JsonResponse

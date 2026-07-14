@@ -46,7 +46,7 @@ Route::prefix('auth')->middleware('no-store')->group(function () {
         ->name('auth.recipient.bind');
 });
 
-Route::middleware(['no-store', 'auth:sanctum', 'ability:penerima', 'role:penerima'])
+Route::middleware(['no-store', 'auth:sanctum', 'ability:penerima', 'role:penerima', 'pin.must-change'])
     ->prefix('penerima')
     ->group(function () {
         Route::get('cek-status', [CekStatusController::class, 'index'])->middleware('throttle:30,1');

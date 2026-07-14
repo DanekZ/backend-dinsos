@@ -42,9 +42,27 @@ class AuthController extends Controller
         ]);
     }
 
+    public function refresh(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $current = $user->currentAccessToken();
+        $token = $user->createToken($current->name, $this->tokenAbilities($current))->plainTextToken;
+        $current->delete();
+
+        return response()->json(['token' => $token, 'user' => $this->userPayload($user)]);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => $this->userPayload($request->user())]);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tokenAbilities(\Laravel\Sanctum\PersonalAccessToken $token): array
+    {
+        return $token->abilities ?: ['*'];
     }
 
     private function credentials(Request $request): array

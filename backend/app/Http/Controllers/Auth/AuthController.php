@@ -8,6 +8,7 @@ use App\Support\Audit\AuditLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -55,6 +56,23 @@ class AuthController extends Controller
     public function me(Request $request): JsonResponse
     {
         return response()->json(['user' => $this->userPayload($request->user())]);
+    }
+
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $data = $this->passwordRules($request);
+
+        if (! Hash::check($data['current_password'], (string) $user->password)) {
+            $this->rejectCurrentPassword();
+        }
+
+        $user->password = $data['new_password'];
+        $user->save();
+        $this->revokeOtherTokens($user, $user->currentAccessToken()->id);
+        AuditLogger::record('auth.password.change', User::class, $user->id, [], ['role' => $user->role->value]);
+
+        return response()->json(['message' => 'Kata sandi berhasil diperbarui.']);
     }
 
     /**
@@ -120,5 +138,25 @@ class AuthController extends Controller
             'is_break_glass' => $user->is_break_glass,
             'kelurahan_scope_id' => $user->kelurahan_scope_id,
         ];
+    }
+
+    private function passwordRules(Request $request): array
+    {
+        return $request->validate([
+            'current_password' => ['required', 'string'],
+            'new_password' => ['required', 'confirmed', 'different:current_password', Password::min(8)->letters()->numbers()],
+        ]);
+    }
+
+    private function rejectCurrentPassword(): never
+    {
+        throw ValidationException::withMessages([
+            'current_password' => ['Kata sandi saat ini salah.'],
+        ])->status(422);
+    }
+
+    private function revokeOtherTokens(User $user, int $keepId): void
+    {
+        $user->tokens()->where('id', '!=', $keepId)->delete();
     }
 }

@@ -56,6 +56,13 @@ paths:
       summary: Rotasi token aktif menjadi token baru dengan masa berlaku diperbarui
       security: [{sanctum: []}]
       responses: {'200': {description: Token baru, content: {application/json: {schema: {$ref: '#/components/schemas/AuthTokenResponse'}}}}, '401': {$ref: '#/components/responses/Unauthorized'}, '429': {$ref: '#/components/responses/Error'}}
+  /api/auth/password:
+    post:
+      tags: [Auth]
+      summary: Ganti kata sandi staff sendiri lalu cabut sesi lain
+      security: [{sanctum: []}]
+      requestBody: {required: true, content: {application/json: {schema: {type: object, required: [current_password, new_password, new_password_confirmation], properties: {current_password: {type: string}, new_password: {type: string, minLength: 8}, new_password_confirmation: {type: string}}}}}}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
   /api/auth/me:
     get:
       tags: [Auth]

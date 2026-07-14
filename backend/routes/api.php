@@ -33,6 +33,7 @@ Route::prefix('auth')->middleware('no-store')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth:sanctum');
     Route::post('/refresh', [AuthController::class, 'refresh'])->middleware(['auth:sanctum', 'throttle:30,1']);
+    Route::post('/password', [AuthController::class, 'changePassword'])->middleware(['auth:sanctum', 'ability:staff', 'throttle:10,1']);
     Route::get('/me', [AuthController::class, 'me'])->middleware('auth:sanctum');
     Route::get('/sso/redirect', [SsoController::class, 'redirect'])->name('auth.sso.redirect')->middleware('throttle:30,1');
     Route::get('/sso/callback', [SsoController::class, 'callback'])->name('auth.sso.callback')->middleware('throttle:30,1');

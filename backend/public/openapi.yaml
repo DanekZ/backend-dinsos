@@ -5,7 +5,7 @@ info:
   description: API publik, warga, dan staff. Tier publik tidak boleh mengekspos NIK, No KK, alamat, atau token.
 servers:
   - url: http://127.0.0.1:8000
-tags: [{name: Public}, {name: Auth}, {name: Penerima}, {name: Staff Data Rights}, {name: Staff Dashboard}, {name: Staff Wilayah}, {name: Staff Households}, {name: Staff Individuals}, {name: Staff Programs}, {name: Staff Disbursements}, {name: Staff Imports}, {name: Staff Users}, {name: Staff Audit}]
+tags: [{name: Public}, {name: Auth}, {name: Penerima}, {name: Staff Data Rights}, {name: Staff Dashboard}, {name: Staff Wilayah}, {name: Staff Penerima}, {name: Staff Households}, {name: Staff Individuals}, {name: Staff Programs}, {name: Staff Disbursements}, {name: Staff Imports}, {name: Staff Users}, {name: Staff Audit}]
 paths:
   /api/public/dashboard:
     get:
@@ -345,6 +345,13 @@ paths:
       security: [{sanctum: []}]
       parameters: [{$ref: '#/components/parameters/PerPage'}, {name: entity, in: query, schema: {type: string}}, {name: action, in: query, schema: {type: string}}, {name: actor_sub, in: query, schema: {type: string}}]
       responses: {'200': {description: OK, content: {application/json: {schema: {$ref: '#/components/schemas/AuditList'}}}}, '403': {$ref: '#/components/responses/Forbidden'}}
+  /api/staff/penerima/reset-pin:
+    post:
+      tags: [Staff Penerima]
+      summary: Reset PIN warga ke PIN sementara (staff)
+      security: [{sanctum: []}]
+      requestBody: {$ref: '#/components/requestBodies/PenerimaPinReset'}
+      responses: {'200': {$ref: '#/components/responses/Message'}, '401': {$ref: '#/components/responses/Unauthorized'}, '403': {$ref: '#/components/responses/Forbidden'}, '422': {$ref: '#/components/responses/ValidationError'}, '429': {$ref: '#/components/responses/Error'}}
 components:
   securitySchemes:
     sanctum: {type: http, scheme: bearer, bearerFormat: Sanctum}
@@ -376,6 +383,15 @@ components:
     Login: {required: true, content: {application/json: {schema: {type: object, required: [email, password], properties: {email: {type: string, format: email}, password: {type: string, format: password}}}}}}
     PinLogin: {required: true, content: {application/json: {schema: {type: object, required: [nik, pin], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, pin: {type: string}}}}}}
     PinSet: {required: true, content: {application/json: {schema: {type: object, required: [pin], properties: {pin: {type: string, pattern: '^[0-9]{6}$'}}}}}}
+    PenerimaPinReset:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [nik]
+            properties:
+              nik: {type: string, pattern: '^\d{16}$', example: '3274010101900001'}
     RecipientBind: {required: true, content: {application/json: {schema: {type: object, required: [nik, nama, tgl_lahir, privacy_notice_version, captcha_token], properties: {nik: {type: string, pattern: '^[0-9]{16}$'}, nama: {type: string}, tgl_lahir: {type: string, format: date}, privacy_notice_version: {type: string, example: draft-pdp-2026-06}, captcha_token: {type: string}}}}}}
     Program: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ProgramInput'}}}}
     Household: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/HouseholdInput'}}}}

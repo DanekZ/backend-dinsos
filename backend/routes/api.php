@@ -15,6 +15,7 @@ use App\Http\Controllers\Staff\DashboardController;
 use App\Http\Controllers\Staff\HouseholdController;
 use App\Http\Controllers\Staff\ImportController;
 use App\Http\Controllers\Staff\IndividualController;
+use App\Http\Controllers\Staff\PenerimaPinController;
 use App\Http\Controllers\Staff\UserController;
 use App\Http\Controllers\Staff\WilayahController;
 use Illuminate\Support\Facades\Route;
@@ -126,17 +127,16 @@ $staffAuditRoutes = function (): void {
         ->middleware('role:admin');
 };
 
-Route::prefix('staff')->middleware(['no-store', 'auth:sanctum', 'ability:staff', 'role:admin,operator,viewer'])->group(function () use (
-    $staffAuditRoutes,
-    $staffBaseRoutes,
-    $staffDisbursementRoutes,
-    $staffHouseholdRoutes,
-    $staffImportRoutes,
-    $staffIndividualRoutes,
-    $staffProgramRoutes,
-    $staffUserRoutes,
-): void {
+$staffPenerimaPinRoutes = function (): void {
+    Route::middleware(['role:admin,operator'])->group(function () {
+        Route::post('penerima/reset-pin', [PenerimaPinController::class, 'reset'])
+            ->middleware('throttle:30,1');
+    });
+};
+
+Route::prefix('staff')->middleware(['no-store', 'auth:sanctum', 'ability:staff', 'role:admin,operator,viewer'])->group(function () use ($staffAuditRoutes, $staffBaseRoutes, $staffDisbursementRoutes, $staffHouseholdRoutes, $staffImportRoutes, $staffIndividualRoutes, $staffPenerimaPinRoutes, $staffProgramRoutes, $staffUserRoutes): void {
     $staffBaseRoutes();
+    $staffPenerimaPinRoutes();
     $staffUserRoutes();
     $staffHouseholdRoutes();
     $staffIndividualRoutes();

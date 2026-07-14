@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsurePinChanged;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureTokenAbility;
 use App\Http\Middleware\NoStoreResponse;
@@ -26,6 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ability' => EnsureTokenAbility::class,
             'abilities' => CheckForAnyAbility::class,
             'no-store' => NoStoreResponse::class,
+            'pin.must-change' => EnsurePinChanged::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

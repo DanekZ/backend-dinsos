@@ -41,11 +41,40 @@ class PinController extends Controller
         $validated = $this->validatedLogin($request);
         $cred = $this->credentialFor($validated['nik']);
         $this->acceptCredential($cred, $validated['pin']);
+        $this->rejectIfTempExpired($cred);
         $user = $this->resolvePenerima($cred->nik_hash);
 
         AuditLogger::record('pin.login.success', 'User', $user->id, [], []);
 
-        return response()->json($this->tokenPayload($user));
+        return response()->json($this->tokenPayload($user) + ['must_change' => (bool) $cred->must_change]);
+    }
+
+    private function rejectIfTempExpired(PinCredential $cred): void
+    {
+        if ($cred->temp_expires_at !== null && $cred->temp_expires_at->isPast()) {
+            throw ValidationException::withMessages([
+                'nik' => ['PIN sementara sudah kedaluwarsa. Minta reset ke petugas.'],
+            ])->status(422);
+        }
+    }
+
+    public function change(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'old_pin' => ['required', 'string'],
+            'new_pin' => ['required', 'string', 'regex:/^\d{6}$/'],
+        ]);
+        $cred = $this->credentialForUser($request->user()->id);
+        $this->assertOldPin($cred, $validated['old_pin']);
+        if ($this->isWeakPin($validated['new_pin'])) {
+            $this->rejectWeakPin();
+        }
+        $cred->forceFill([
+            'pin' => $validated['new_pin'],
+            'must_change' => false,
+            'temp_expires_at' => null,
+        ])->save();
+        return response()->json(['message' => 'PIN berhasil diganti.']);
     }
 
     private function credentialFor(string $nik): PinCredential
@@ -55,14 +84,31 @@ class PinController extends Controller
         if ($cred === null) {
             // Constant-time: one bcrypt verify so an unregistered NIK costs the
             // same as a registered one — otherwise latency enumerates PIN holders.
-            static $dummyHash;
-            $dummyHash ??= Hash::make('pin-timing-equalizer');
-            Hash::check('x', $dummyHash);
+            $this->equalizePinTiming();
 
             $this->rejectPinLogin();
         }
 
         return $cred;
+    }
+
+    private function equalizePinTiming(): void
+    {
+        static $dummyHash;
+        $dummyHash ??= Hash::make('pin-timing-equalizer');
+        Hash::check('x', $dummyHash);
+    }
+
+    private function assertOldPin(?PinCredential $cred, string $oldPin): void
+    {
+        if ($cred === null) {
+            // Same timing-equalizer rationale as credentialFor(): a penerima
+            // session with no PIN set yet must cost the same as a wrong PIN.
+            $this->equalizePinTiming();
+            $this->rejectPinLogin();
+        } elseif (! $this->pinMatches($cred, $oldPin)) {
+            $this->rejectPinLogin();
+        }
     }
 
     private function acceptCredential(PinCredential $cred, string $pin): void
@@ -120,6 +166,27 @@ class PinController extends Controller
     {
         throw ValidationException::withMessages([
             'nik' => ['NIK atau PIN salah.'],
+        ])->status(422);
+    }
+
+    private function credentialForUser(int $userId): ?PinCredential
+    {
+        $link = $this->verifiedLink($userId);
+
+        return $link ? PinCredential::where('nik_hash', $link->nik_hash)->first() : null;
+    }
+
+    private function isWeakPin(string $pin): bool
+    {
+        $blocklist = ['000000', '111111', '123456', '654321', '121212', '112233'];
+
+        return in_array($pin, $blocklist, true) || (bool) preg_match('/^(\d)\1{5}$/', $pin);
+    }
+
+    private function rejectWeakPin(): never
+    {
+        throw ValidationException::withMessages([
+            'new_pin' => ['PIN terlalu mudah ditebak. Pilih kombinasi lain.'],
         ])->status(422);
     }
 

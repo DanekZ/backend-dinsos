@@ -55,9 +55,7 @@ class PinController extends Controller
             'new_pin' => ['required', 'string', 'regex:/^\d{6}$/'],
         ]);
         $cred = $this->credentialForUser($request->user()->id);
-        if ($cred === null || ! $this->pinMatches($cred, $validated['old_pin'])) {
-            $this->rejectPinLogin();
-        }
+        $this->assertOldPin($cred, $validated['old_pin']);
         if ($this->isWeakPin($validated['new_pin'])) {
             $this->rejectWeakPin();
         }
@@ -76,14 +74,31 @@ class PinController extends Controller
         if ($cred === null) {
             // Constant-time: one bcrypt verify so an unregistered NIK costs the
             // same as a registered one — otherwise latency enumerates PIN holders.
-            static $dummyHash;
-            $dummyHash ??= Hash::make('pin-timing-equalizer');
-            Hash::check('x', $dummyHash);
+            $this->equalizePinTiming();
 
             $this->rejectPinLogin();
         }
 
         return $cred;
+    }
+
+    private function equalizePinTiming(): void
+    {
+        static $dummyHash;
+        $dummyHash ??= Hash::make('pin-timing-equalizer');
+        Hash::check('x', $dummyHash);
+    }
+
+    private function assertOldPin(?PinCredential $cred, string $oldPin): void
+    {
+        if ($cred === null) {
+            // Same timing-equalizer rationale as credentialFor(): a penerima
+            // session with no PIN set yet must cost the same as a wrong PIN.
+            $this->equalizePinTiming();
+            $this->rejectPinLogin();
+        } elseif (! $this->pinMatches($cred, $oldPin)) {
+            $this->rejectPinLogin();
+        }
     }
 
     private function acceptCredential(PinCredential $cred, string $pin): void
